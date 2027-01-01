@@ -1,65 +1,149 @@
-<div class="task-popup" id="taskPopup">
+<div class="task-popup" id="taskPopup" role="dialog" aria-modal="true" aria-labelledby="taskPopupHeading">
   <div class="task-popup-card">
+    <!-- The heading is a sentence, not a banner: no accent square, no
+         circular close and no rule under it. Cancel and Escape are the ways
+         out, and both already exist inside the form the card holds. -->
     <div class="task-popup-header">
-      <h3>Add Task</h3>
-      <button class="task-popup-close" id="taskPopupClose" aria-label="Close">
-        {% include svg/uo-line-close.svg %}
-      </button>
+      <h3 id="taskPopupHeading">Add task</h3>
     </div>
     <div class="task-popup-body">
       <div class="form-section full-width">
-        <label for="taskTitle" class="form-label">Task Title</label>
-        <input id="taskTitle" type="text" placeholder="e.g. Do Chemistry Paper 4" class="form-input">
+        <label for="taskTitle" class="form-label">Task title</label>
+        <input
+          id="taskTitle"
+          type="text"
+          placeholder="e.g. Finish Chemistry Paper 4"
+          class="form-input"
+          maxlength="140"
+          aria-describedby="taskTitleError"
+        >
+        <p class="form-error" id="taskTitleError" role="alert" hidden>
+          Enter a task title.
+        </p>
       </div>
 
       <div class="form-section full-width">
-        <label class="form-label">Category</label>
-        <div class="category-chips">
-          <button type="button" class="category-chip category-exam" data-category="Exam"><i class="fa-solid fa-bookmark"></i>Exam</button>
-          <button type="button" class="category-chip category-revision" data-category="Revision"><i class="fa-solid fa-book-open"></i>Revision</button>
-          <button type="button" class="category-chip category-past-paper" data-category="Past Paper"><i class="fa-solid fa-file-lines"></i>Past Paper</button>
-          <button type="button" class="category-chip category-finals" data-category="Finals"><i class="fa-solid fa-bullseye"></i>Finals</button>
-          <button type="button" class="category-chip category-other" data-category="Other"><i class="fa-solid fa-ellipsis-h"></i>Other</button>
+        <span class="form-label" id="taskCategoryLabel">Category</span>
+        <div
+          class="category-chips"
+          role="group"
+          aria-labelledby="taskCategoryLabel"
+        >
+          <button type="button" class="category-chip category-exam"
+            data-category="Exam" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6.5 4.5h11a1 1 0 0 1 1 1v14.2l-6.5-4.3-6.5 4.3V5.5a1 1 0 0 1 1-1Z"/>
+            </svg>
+            Exam
+            <svg class="category-chip-check" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12.5l4.5 4.5L19 7"/>
+            </svg>
+          </button>
+          <button type="button" class="category-chip category-revision"
+            data-category="Revision" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 6.6C10.2 5.3 8 4.9 5.5 4.9v13.2c2.5 0 4.7.4 6.5 1.7 1.8-1.3 4-1.7 6.5-1.7V4.9c-2.5 0-4.7.4-6.5 1.7Z"/>
+              <path d="M12 6.6v13.2"/>
+            </svg>
+            Revision
+            <svg class="category-chip-check" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12.5l4.5 4.5L19 7"/>
+            </svg>
+          </button>
+          <button type="button" class="category-chip category-past-paper"
+            data-category="Past Paper" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14 3.5H7.5a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V7Z"/>
+              <path d="M14 3.5V7h3.5M9 12h6M9 15.5h6"/>
+            </svg>
+            Past Paper
+            <svg class="category-chip-check" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12.5l4.5 4.5L19 7"/>
+            </svg>
+          </button>
+          <button type="button" class="category-chip category-finals"
+            data-category="Finals" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="7.5"/>
+              <circle cx="12" cy="12" r="3.6"/>
+              <circle cx="12" cy="12" r="1" fill="currentColor"/>
+            </svg>
+            Finals
+            <svg class="category-chip-check" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12.5l4.5 4.5L19 7"/>
+            </svg>
+          </button>
+          <button type="button" class="category-chip category-other"
+            data-category="Other" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="6" cy="12" r="1.4" fill="currentColor"/>
+              <circle cx="12" cy="12" r="1.4" fill="currentColor"/>
+              <circle cx="18" cy="12" r="1.4" fill="currentColor"/>
+            </svg>
+            Other
+            <svg class="category-chip-check" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12.5l4.5 4.5L19 7"/>
+            </svg>
+          </button>
         </div>
         <input id="taskCategory" type="hidden">
       </div>
 
       <div class="form-row">
-        <div class="form-section">
-          <label for="taskSubjectSelect" class="form-label">Subject</label>
-          <select id="taskSubjectSelect" class="form-input settings-select">
-            <option value="">No subject</option>
-            <option>Maths</option>
-            <option>English</option>
-            <option>Physics</option>
-            <option>Chemistry</option>
-            <option>Biology</option>
-            <option>History</option>
-            <option>Geography</option>
-            <option>Computer Science</option>
-            <option>Economics</option>
-            <option value="__other__">Other…</option>
-          </select>
-          <input id="taskSubjectCustom" type="text" class="form-input" placeholder="e.g. Economics" autocomplete="off" style="display:none">
+        <div class="form-section task-subject-field" id="taskSubjectField" data-subject-mode="list">
+          <label for="taskSubjectSelect" class="form-label" id="taskSubjectLabel">Subject</label>
+          <div class="task-subject-list">
+            <div class="field-select">
+              <select id="taskSubjectSelect" class="form-input">
+                <option value="">No subject</option>
+                <option>Maths</option>
+                <option>English</option>
+                <option>Physics</option>
+                <option>Chemistry</option>
+                <option>Biology</option>
+                <option>History</option>
+                <option>Geography</option>
+                <option>Computer Science</option>
+                <option>Economics</option>
+                <option value="__other__">Other…</option>
+              </select>
+            </div>
+          </div>
+          <div class="task-subject-custom" hidden>
+            <input
+              id="taskSubjectCustom"
+              type="text"
+              class="form-input"
+              placeholder="e.g. Philosophy"
+              autocomplete="off"
+              maxlength="60"
+            >
+            <button type="button" class="task-subject-switch" id="taskSubjectSwitch">
+              Choose from list
+            </button>
+          </div>
           <input id="taskSubject" type="hidden">
         </div>
         <div class="form-section">
           <label for="taskPriority" class="form-label">Priority</label>
-          <select id="taskPriority" class="form-input settings-select">
-            <option value="">Normal</option>
-            <option value="High">High</option>
-            <option value="Urgent">Urgent</option>
-          </select>
+          <div class="field-select">
+            <select id="taskPriority" class="form-input">
+              <option value="">Normal</option>
+              <option value="High">High</option>
+              <option value="Urgent">Urgent</option>
+            </select>
+          </div>
         </div>
       </div>
 
       <div class="form-row">
         <div class="form-section">
-          <label for="taskDueDate" class="form-label">Due Date</label>
-          <input id="taskDueDate" type="date" placeholder="mm/dd/yyyy" class="form-input">
+          <label for="taskDueDate" class="form-label">Due date</label>
+          <input id="taskDueDate" type="date" max="9999-12-31" class="form-input" aria-describedby="taskDueDateError">
+          <p class="form-error" id="taskDueDateError" role="alert" hidden></p>
         </div>
         <div class="form-section">
-          <label for="taskEstimate" class="form-label">Estimated Time</label>
+          <label for="taskEstimate" class="form-label">Estimated time</label>
           <input id="taskEstimate" type="text" placeholder="e.g. 1h 30m" class="form-input">
         </div>
       </div>
@@ -68,10 +152,15 @@
         <label for="taskNotes" class="form-label">Notes</label>
         <textarea id="taskNotes" placeholder="Topics to focus on..." class="form-textarea"></textarea>
       </div>
+      <details id="taskRelatedNotes" class="task-related-notes" hidden>
+        <summary>Related saved notes</summary>
+        <label>Saved note <select class="form-input"></select></label>
+        <p class="task-related-note-text"></p>
+      </details>
     </div>
     <div class="task-popup-actions">
       <button class="cancel-task-btn" id="taskPopupCancelBtn">Cancel</button>
-      <button class="save-task-btn" id="saveTaskBtn">{% include svg/uo-line-save.svg %}Save</button>
+      <button class="save-task-btn" id="saveTaskBtn" type="button"><span id="saveTaskBtnLabel">Add task</span></button>
     </div>
   </div>
 </div>

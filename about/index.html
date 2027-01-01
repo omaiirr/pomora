@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en" data-scene="ocean">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Pomora is a free Pomodoro timer with a planner, calendar, ambient sound and a study record. No account — your work stays in this browser.">
+  <link rel="canonical" href="https://omairr.is-a.dev/pomora/about/">
+  <meta property="og:title" content="Pomora — A better way to study">
+  <meta property="og:description" content="Your tasks, schedule, notes and study sessions, all in one place.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://omairr.is-a.dev/pomora/about/">
+  <meta property="og:image" content="https://omairr.is-a.dev/pomora/about/media/live-ocean.webp">
+  <meta property="og:image:alt" content="Pomora in the Ocean theme: moonlight on slow lines of water.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#04100f">
+  <title>Pomora — A better way to study</title>
+  <link rel="icon" href="/pomora/assets/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="/pomora/assets/fonts/Manrope-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/pomora/about/styles.css">
+  <script defer src="/pomora/assets/js/scenes/core.js"></script>
+  <script defer src="/pomora/about/about.js"></script>
+  <noscript><style>
+    .scene-rail, .strip-arrow { display: none; }
+  </style></noscript>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-head" data-head>
+    <div class="shell head-inner">
+      <a class="brand" href="#top" aria-label="Pomora home">
+        <img class="brand-mark" src="/pomora/assets/logo.svg" alt="">
+        <span>Pomora</span>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="#timer">Timer</a>
+        <a href="#themes">Themes</a>
+        <a href="#plan">Plan</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+        <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero-poster" aria-hidden="true"></div>
+      <canvas id="heroScene" class="hero-scene" aria-hidden="true"></canvas>
+      <div class="scene-glow" aria-hidden="true"></div>
+      <canvas class="scene-snap" aria-hidden="true"></canvas>
+      <div class="hero-wash" aria-hidden="true"></div>
+
+      <div class="copy">
+        <h1 id="hero-title">A better way<br>to <span class="accent">study.</span></h1>
+        <p class="hero-lede">Your tasks, schedule, notes and study sessions, all in one place.</p>
+        <div class="cta-row">
+          <a class="button" href="/pomora/">Open Pomora</a>
+        </div>
+      </div>
+
+      <nav class="scene-rail" aria-label="Choose a live scene">
+        <span class="rail-label" aria-hidden="true">Scene</span>
+        <button type="button" class="scene-option" data-scene="ocean" data-name="Ocean" aria-pressed="true"><span class="idx">01</span>Ocean</button>
+        <button type="button" class="scene-option" data-scene="campfire" data-name="Campfire" aria-pressed="false"><span class="idx">02</span>Campfire</button>
+        <button type="button" class="scene-option" data-scene="aurora" data-name="Aurora" aria-pressed="false"><span class="idx">03</span>Aurora</button>
+        <button type="button" class="scene-option" data-scene="neoncity" data-name="Neon City" aria-pressed="false"><span class="idx">04</span>Neon City</button>
+        <button type="button" class="scene-option" data-scene="jellyfish" data-name="Jellyfish" aria-pressed="false"><span class="idx">05</span>Jellyfish</button>
+      </nav>
+
+      <div class="hero-foot" aria-hidden="true">
+        <span class="foot-scene"><span data-scene-name>Ocean</span></span>
+        <span class="foot-count">43 scenes in the app</span>
+      </div>
+    </section>
+
+<section class="room section" id="timer" aria-labelledby="room-title">
+      <div class="shell">
+        <div class="section-heading">
+          <h2 id="room-title">Try the timer yourself.</h2>
+          <div class="heading-aside">
+            <p>Your tasks, notes and focus mode stay tucked at the edge of the screen. What&rsquo;s left in front of you is just the countdown, with a scene worth looking at behind it.</p>
+            <p class="fine">Give the clock a go. Your tasks, notes and history are waiting in Pomora itself.</p>
+          </div>
+        </div>
+
+        <!-- Live showcase: markup and styles copied from the app's own source
+             (_includes/timer-ui.html, _includes/study-panel.html, pomora.md subject
+             select; assets/css/timer.css clock + study-tray blocks), re-scoped under
+             .live-app. If the app clock/tray is redesigned, re-copy from there.
+             Behaviour is driven by about.js from timer.js/study-panel.js/focus-mode.js
+             logic with sample tasks — no app storage is touched. -->
+        <figure class="app-shot">
+          <div class="live-app" data-live-app>
+            <canvas class="live-scene-canvas" data-live-scene-canvas aria-hidden="true"></canvas>
+            <div class="live-clock">
+              <div class="timer-modes" role="group" aria-label="Timer mode">
+                <button type="button" class="mode-btn active" data-live-mode="focus" aria-pressed="true">Study</button>
+                <button type="button" class="mode-btn" data-live-mode="short" aria-pressed="false">Short Break</button>
+                <button type="button" class="mode-btn" data-live-mode="long" aria-pressed="false">Long Break</button>
+              </div>
+              <div class="timer-display" data-live-display role="timer" aria-label="Time remaining">25:00</div>
+              <div class="timer-actions">
+                <button type="button" class="start-btn" data-live-toggle aria-label="Start timer"><span data-live-toggle-label>Start</span></button>
+                <button type="button" class="icon-btn" data-live-reset data-tip="Reset timer (R)" aria-label="Reset timer (R)">
+                  <svg class="force-fill" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M440-80q-50-5-96-24.5T256-156l56-58q29 21 61.5 34t66.5 18v82Zm80 0v-82q104-15 172-93.5T760-438q0-117-81.5-198.5T480-718h-8l64 64-56 56-160-160 160-160 56 58-62 62h6q75 0 140.5 28.5t114 77q48.5 48.5 77 114T840-438q0 137-91 238.5T520-80ZM198-214q-32-42-51.5-88T122-398h82q5 34 18 66.5t34 61.5l-58 56Zm-76-264q6-51 25-98t51-86l58 56q-21 29-34 61.5T204-478h-82Z"/></svg>
+                </button>
+                <button type="button" class="icon-btn" data-live-pip data-tip="Picture in picture" aria-label="Picture in picture">
+                  <svg class="force-fill" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M80-520v-80h144L52-772l56-56 172 172v-144h80v280H80Zm80 360q-33 0-56.5-23.5T80-240v-200h80v200h320v80H160Zm640-280v-280H440v-80h360q33 0 56.5 23.5T880-720v280h-80ZM560-160v-200h320v200H560Z"/></svg>
+                </button>
+              </div>
+              <div class="live-subject">
+                <select data-live-subject aria-label="Study subject">
+                  <option value="">Select Subject (Optional)</option>
+                  <option value="Computer Science">Computer Science</option>
+                  <option value="Mathematics">Mathematics</option>
+                  <option value="Biology" selected>Biology</option>
+                  <option value="Chemistry">Chemistry</option>
+                  <option value="Physics">Physics</option>
+                  <option value="Economics">Economics</option>
+                  <option value="Business">Business</option>
+                  <option value="English Language">English Language</option>
+                  <option value="Psychology">Psychology</option>
+                  <option value="Statistics">Statistics</option>
+                </select>
+              </div>
+            </div>
+
+            <button type="button" class="tools-tab live-tab" data-live-tab aria-expanded="true" aria-controls="liveTools" aria-label="Show study tools (T)" title="Study tools (T)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+
+            <aside class="tools live-tools" id="liveTools" data-live-tools aria-label="Study tools preview">
+              <header class="tools-head">
+                <h2 class="tools-title">Study tools</h2>
+                <button type="button" class="tools-snd" data-live-sound aria-expanded="false" aria-label="Sound" title="Sound">
+                  <svg class="uo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 9.5v5M8 6.5v11M12 4v16M16 7.5v9M20 10v4"/></svg>
+                  <span class="tools-snd-label">Sound</span>
+                  <span class="tools-snd-dot" aria-hidden="true"></span>
+                </button>
+                <button type="button" class="tools-min" data-live-collapse aria-label="Minimise study tools (T)" title="Minimise study tools (T)">
+                  <span class="tools-min-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+                </button>
+              </header>
+              <section class="tools-current" aria-labelledby="liveCurrentLabel">
+                <div class="tools-current-line">
+                  <h3 class="tools-label" id="liveCurrentLabel">Current task</h3>
+                  <span class="tools-now-fig" data-live-now></span>
+                </div>
+                <div class="tools-current-row">
+                  <button type="button" class="task-line is-unlinked" data-live-taskchip aria-expanded="false" aria-label="Choose a task for this session">
+                    <span class="task-line-dot" aria-hidden="true"></span>
+                    <span class="task-line-title" data-live-tasktitle>Choose a task</span>
+                    <span class="task-line-subject" data-live-tasksubject hidden></span>
+                    <span class="task-line-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+                  </button>
+                  <button type="button" class="tools-done" data-live-done disabled hidden>Done</button>
+                </div>
+                <div class="task-link-menu" data-live-linkmenu aria-label="Change the task this session is filed under"></div>
+              </section>
+              <div class="tools-body" tabindex="0" aria-label="Study tools content">
+                <div class="tools-view-tabs" role="tablist" aria-label="Study tools views">
+                  <button type="button" role="tab" data-live-tabview="tasks" aria-selected="true">Tasks</button>
+                  <button type="button" role="tab" data-live-tabview="plan" aria-selected="false" tabindex="-1">Plan</button>
+                  <button type="button" role="tab" data-live-tabview="today" aria-selected="false" tabindex="-1">Today</button>
+                </div>
+                <section class="tools-sec" data-live-pane="tasks" role="tabpanel" aria-label="Tasks">
+                  <form class="tools-add" data-live-addform novalidate>
+                    <div class="tools-add-row">
+                      <input type="text" class="tools-add-input" data-live-addinput placeholder="Add a task" aria-label="New task title" autocomplete="off" maxlength="140" />
+                      <button type="submit" class="tools-add-btn" data-live-addbtn aria-label="Add task" title="Add task" disabled>
+                        <svg class="uo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                      </button>
+                    </div>
+                    <p class="tools-add-hint">Use 25m for an estimate and @subject to file it.</p>
+                  </form>
+                  <div class="tools-undo" data-live-undo role="status" hidden>
+                    <span class="tools-undo-text" data-live-undotext></span>
+                    <button class="tools-undo-btn" type="button" data-live-undobtn>Undo</button>
+                  </div>
+                  <div class="tools-section-head">
+                    <h3 class="tools-label">Up next</h3>
+                    <span class="tools-count" data-live-count>0 queued</span>
+                  </div>
+                  <ul class="tools-tasks" data-live-tasklist></ul>
+                  <details class="tools-done-group" data-live-donegroup hidden>
+                    <summary class="tools-done-sum"><span>Completed</span><span class="tools-done-count" data-live-donecount>0</span></summary>
+                    <ul class="tools-tasks" data-live-donelist></ul>
+                  </details>
+                </section>
+                <section class="tools-plan" data-live-pane="plan" role="tabpanel" aria-label="Plan" hidden>
+                  <div class="tools-plan-block">
+                    <div class="tools-plan-head">
+                      <h3 class="tools-label"><span>Exam</span></h3>
+                      <button type="button" class="tools-goal-add">Add date</button>
+                    </div>
+                    <p class="tools-empty">Add an exam date to see the countdown.</p>
+                  </div>
+                  <div class="tools-plan-block tools-plan-week">
+                    <div class="tools-plan-head">
+                      <h3 class="tools-label"><span>Weekly targets</span></h3>
+                      <button type="button" class="tools-goal-add">Set target</button>
+                    </div>
+                    <p class="tools-empty">Set a weekly study goal for a subject.</p>
+                    <p class="tools-week-today" data-live-today></p>
+                  </div>
+                </section>
+                <section class="tools-sec" data-live-pane="today" role="tabpanel" aria-label="Today" hidden>
+                  <div data-live-todaycontent><p class="tools-empty">Nothing logged yet today.</p></div>
+                </section>
+              </div>
+              <div class="tools-foot">
+                <div class="tools-acts">
+                  <button type="button" class="tools-act" data-live-focusbtn aria-pressed="false">
+                    <svg class="uo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5m0 6v5h-5m-6 0H4v-5m8-5v4m-2-2h4"/></svg>
+                    Focus mode
+                  </button>
+                  <button type="button" class="tools-act" data-live-notesbtn aria-expanded="false">
+                    <svg class="uo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h3"/></svg>
+                    Notes
+                  </button>
+                </div>
+              </div>
+              <div class="live-notespanel" data-live-notespanel hidden>
+                <label class="live-noteslabel" for="liveNotesText">Notes</label>
+                <textarea id="liveNotesText" data-live-notestext rows="4" placeholder="Write a note — it stays on this page."></textarea>
+              </div>
+            </aside>
+
+            <button type="button" class="df-exit live-dfexit" data-live-dfexit aria-label="Exit focus mode (D)" aria-pressed="false" hidden>
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 3H3v6h2V5h4z"/><path d="M15 3h6v6h-2V5h-4z"/><path d="M15 21h6v-6h-2v4h-4z"/><path d="M3 21h6v-2H5v-4H3z"/><path d="M8.5 12h7"/></svg>
+              <span>Exit focus</span>
+            </button>
+          </div>
+          <figcaption>
+            <span><strong data-scene-name>Ocean</strong> · the clock, copied from the app</span>
+            <span>Try Space · R · D · T</span>
+          </figcaption>
+        </figure>
+
+        <div class="room-notes">
+          <div class="room-note" data-note-sync="toggle">
+            <span class="note-key">Space</span>
+            <span class="room-note-body"><strong>Just press Space.</strong><span>Start a session, pause for a breath, pick it up again. Your hands can stay on the keyboard.</span></span>
+          </div>
+          <div class="room-note" data-note-sync="focus">
+            <span class="note-key">D</span>
+            <span class="room-note-body"><strong>Want everything else gone?</strong><span>Focus mode tucks the tray and everything you don&rsquo;t need right now away, leaving just the scene and your countdown.</span></span>
+          </div>
+          <div class="room-note" data-note-sync="tray">
+            <span class="note-key">T</span>
+            <span class="room-note-body"><strong>Fold the tray away.</strong><span>Press T and your tasks tuck themselves into the edge of the screen. Press T again whenever you want them back.</span></span>
+          </div>
+        </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="themes" id="themes" aria-labelledby="themes-title">
+      <header class="themes-head">
+        <img src="/pomora/about/media/live-campfire.webp" width="1440" height="900" draggable="false" alt="" aria-hidden="true">
+        <div class="themes-scrim" aria-hidden="true"></div>
+        <div class="shell themes-head-inner">
+          <h2 id="themes-title">Set the scene.</h2>
+          <p>Over 40 themes to choose from, from a quiet library to a campfire to the middle of the ocean at night. Pick whichever one helps you settle in, and change it whenever you like.</p>
+        </div>
+      </header>
+
+      <div class="filmstrip-wrap">
+        <div class="shell filmstrip-top">
+          <p class="filmstrip-hint">Swipe or use the arrows, and tap a card to make it the scene at the top of the page. Every one of these is live in the app, not just a picture.</p>
+          <div class="filmstrip-arrows">
+            <button type="button" class="strip-arrow" data-strip="-1" aria-label="Previous scenes">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3-5 5 5 5"/></svg>
+            </button>
+            <button type="button" class="strip-arrow" data-strip="1" aria-label="Next scenes">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="filmstrip" data-filmstrip tabindex="0" aria-label="Animated scene gallery">
+          <div class="filmstrip-track" data-filmstrip-track>
+          <figure class="scene-card" data-scene="aurora" data-name="Aurora">
+            <img src="/pomora/about/media/live-aurora.webp" width="1440" height="900" draggable="false" alt="Aurora: soft green and blue curtains over a dark sky.">
+            <figcaption><span>Aurora</span><span>Calm · Cosmic</span></figcaption>
+          </figure>
+          <figure class="scene-card" data-scene="jellyfish" data-name="Jellyfish">
+            <img src="/pomora/about/media/live-jellyfish.webp" width="1440" height="900" draggable="false" alt="Jellyfish: pale forms drifting in deep blue water.">
+            <figcaption><span>Jellyfish</span><span>Calm</span></figcaption>
+          </figure>
+          <figure class="scene-card" data-scene="campfire" data-name="Campfire">
+            <img src="/pomora/about/media/live-campfire.webp" width="1440" height="900" draggable="false" alt="Campfire: a small fire in a dark forest clearing.">
+            <figcaption><span>Campfire</span><span>Nature</span></figcaption>
+          </figure>
+          <figure class="scene-card is-selected" data-scene="ocean" data-name="Ocean">
+            <img src="/pomora/about/media/live-ocean.webp" width="1440" height="900" draggable="false" alt="Ocean: moonlight on slow lines of water.">
+            <figcaption><span>Ocean</span><span>Nature · Dramatic</span></figcaption>
+          </figure>
+          <figure class="scene-card" data-scene="neoncity" data-name="Neon City">
+            <img src="/pomora/about/media/live-neoncity.webp" width="1440" height="900" draggable="false" alt="Neon City: a dark skyline edged in pink light.">
+            <figcaption><span>Neon City</span><span>Dramatic</span></figcaption>
+          </figure>
+          <figure class="scene-card" data-scene="starfield" data-name="Starfield">
+            <img src="/pomora/about/media/live-starfield.webp" width="1440" height="900" draggable="false" alt="Starfield: a slow field of stars.">
+            <figcaption><span>Starfield</span><span>Cosmic</span></figcaption>
+          </figure>
+          <figure class="scene-card" data-scene="blossomstorm" data-name="Blossom Storm">
+            <img src="/pomora/about/media/live-blossomstorm.webp" width="1440" height="900" draggable="false" alt="Blossom storm: petals moving through soft light.">
+            <figcaption><span>Blossom Storm</span><span>Nature</span></figcaption>
+          </figure>
+          <figure class="scene-card" data-scene="ornate" data-name="Ornate">
+            <img src="/pomora/about/media/live-ornate.webp" width="1440" height="900" draggable="false" alt="Ornate: a rich, patterned scene in warm light.">
+            <figcaption><span>Ornate</span><span>Dramatic</span></figcaption>
+          </figure>
+        </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="plan section" id="plan" aria-labelledby="plan-title">
+      <div class="shell">
+        <div class="section-heading section-heading--plan">
+          <h2 id="plan-title">See your week<br>take shape.</h2>
+          <div class="heading-aside">
+            <p>Your tasks live here, with their subjects and due dates, next to a record of the hours you&rsquo;ve actually studied. Plan the week on Monday, then come back on Friday and see how it went.</p>
+          </div>
+        </div>
+
+        <div class="showcase">
+          <div class="show-fade">
+            <div class="show-grid">
+              <div class="ui-card ui-planner">
+                <div class="ui-card-head">
+                  <span class="ui-eyebrow">Planner</span>
+                  <span class="ui-title">Task dashboard</span>
+                </div>
+                <div class="ui-tabs"><span class="is-on">Tasks</span><span>Calendar</span></div>
+                <ul class="ui-tasks">
+                  <li>
+                    <span class="ui-check" aria-hidden="true"></span>
+                    <span class="ui-task-text"><strong>Practice integration questions</strong><small>Mathematics · Due 5 Dec</small></span>
+                  </li>
+                  <li>
+                    <span class="ui-check" aria-hidden="true"></span>
+                    <span class="ui-task-text"><strong>Review wave interference</strong><small>Physics · 25 min est.</small></span>
+                  </li>
+                  <li class="is-linked">
+                    <span class="ui-check is-done" aria-hidden="true"></span>
+                    <span class="ui-task-text"><strong>Read chapter 4: cell signalling</strong><small>Biology · 40 min est.</small></span>
+                    <span class="ui-linked-tag">25 min logged</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="ui-card ui-analytics">
+                <div class="ui-card-head">
+                  <span class="ui-eyebrow">Overview</span>
+                  <span class="ui-title">Study Analytics</span>
+                </div>
+                <div class="ui-ranges"><span>Today</span><span class="is-on">This week</span><span>This month</span><span>All time</span></div>
+                <div class="ui-stats">
+                  <div class="ui-stat"><strong>7h 5m</strong><small>Study time</small><i style="--w:72%"></i></div>
+                  <div class="ui-stat"><strong>55 min</strong><small>Break time</small><i style="--w:38%"></i></div>
+                  <div class="ui-stat"><strong>8</strong><small>Sessions</small><i style="--w:54%"></i></div>
+                  <div class="ui-stat"><strong>28 days</strong><small>Streak</small><i style="--w:64%"></i></div>
+                </div>
+                <div class="ui-momentum">
+                  <span class="ui-eyebrow">Momentum</span>
+                  <div class="ui-bars" aria-hidden="true">
+                    <span style="--h:58%"></span><span style="--h:74%"></span><span style="--h:42%"></span><span style="--h:66%"></span><span style="--h:88%"></span><span style="--h:70%"></span><span style="--h:52%"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ui-float">
+            <span class="ui-eyebrow">Today</span>
+            <strong>1h 15m studied</strong>
+            <small>Read chapter 4 · 25 min logged</small>
+          </div>
+        </div>
+
+        <div class="plan-facts">
+          <p><span>See where your time goes.</span> Look back over today, this week, this month or all time, broken down by subject and by day.</p>
+          <p><span>Keep a copy of your own.</span> Export your session history as a CSV whenever you like. It&rsquo;s your data, so it should be able to leave with you.</p>
+          <p><span>Bring your own calendar.</span> Connect the calendar you already use to see what&rsquo;s coming up, and switch on editing to add or move things from Pomora.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="closing" aria-labelledby="closing-title">
+      <img class="closing-bg" src="/pomora/about/media/closing/live-ocean.webp" width="2400" height="1350" alt="" aria-hidden="true">
+      <div class="closing-scrim" aria-hidden="true"></div>
+      <div class="shell closing-inner">
+        <h2 id="closing-title">Begin with<br><span class="accent">twenty-five minutes.</span></h2>
+        <div class="closing-actions">
+          <a class="button button--light" href="/pomora/">Open Pomora</a>
+          <p>Choose a task, press start, and begin.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="shell foot-inner">
+      <span class="foot-brand">
+        <img class="foot-mark" src="/pomora/assets/logo.svg" alt="">
+        Pomora
+      </span>
+      <span class="foot-note">A study timer by omairr · © 2026 · Free, no account — saved in this browser</span>
+      <nav aria-label="Footer">
+        <a href="/pomora/privacy/">Privacy</a>
+        <a href="https://github.com/omaiirr/pomora">GitHub</a>
+        <a href="#top">Back to top</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

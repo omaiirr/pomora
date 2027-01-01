@@ -1,29 +1,22 @@
-# site settings
+# Pomora site settings
+#
+# Standalone build. The public URL shape is unchanged: the app stays at
+# https://omairr.is-a.dev/pomora/ and the landing page at
+# https://omairr.is-a.dev/pomora/about/. `baseurl` is what keeps that true
+# locally (`jekyll serve` mounts at /pomora/) and on Vercel (the project
+# rewrites /pomora/:path* to /:path*).
 
-title: omairr
-description: extremely (totally) skilled programmer
-taglong: extremely (totally) skilled programmer
-tagshort: Hobby Programmer
-url: https:/omaiirr.github.io
-baseurl: ""
+title: Pomora
+description: A free Pomodoro timer with a task list, subject tags and a study history that stays in your browser.
+url: "https://omairr.is-a.dev"
+baseurl: "/pomora"
 permalink: pretty
-repo: https://github.com/omaiirr/omaiirr.github.io
 
-# author settings
-
+# The privacy notice's contact link. Kept because the page is content, not
+# configuration: it renders `site.author.name` and `site.author.email`.
 author:
-  name: omaiirr
+  name: omairr
   email: omairrdev@gmail.com
-photo: /assets/jpg/omar_pfp_without_tiktok_tag.png
-
-# social media links
-
-social:
-  github: omaiirr
-  instagram: ongomairr
-  stackoverflow: 22667158/omairr
-  # twitter: ongomairr
-  discord: 779442220104417280
 
 # build settings
 
@@ -31,33 +24,17 @@ exclude:
   - LICENSE
   - README.md
   - lab
-  - imgref
-  - ref
+  - package.json
+  - package-lock.json
+  - Gemfile
+  - Gemfile.lock
+  - vercel.json
 
 plugins:
-  - jekyll-feed
-  - jekyll-gist
-  - jekyll-paginate-v2
   - jekyll-seo-tag
-  - jekyll-sitemap
-
-whitelist:
   - jekyll-sitemap
 
 sass:
   sass_dir: _sass
   style: compressed
   sourcemap: never
-
-feed:
-  path: atom.xml
-
-autopages:
-  enabled: false
-
-pagination:
-  enabled: true
-  per_page: 1
-  sort_reverse: true
-  permalink: /:num/
-  title: ":title &middot; Page :num"

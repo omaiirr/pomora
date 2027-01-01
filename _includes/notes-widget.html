@@ -1,0 +1,89 @@
+<!-- The notes widget (2.3). A widget, not a column section: it floats over the
+     page, drags by its header, resizes from its corner, and remembers where it
+     was. The layer that does the dragging is generic (`widgets.js`), so a
+     calendar or a player later is one more registration rather than a rewrite.
+
+     Closed until the user opens it — the column's Notes trigger or `N`. On a
+     phone it becomes a bottom sheet and the drag handles switch off. -->
+<div class="nw" id="notesWidget" role="region" aria-labelledby="notesWidgetTitle" hidden>
+  <div class="nw-head" id="notesWidgetHead">
+    <span class="nw-title" id="notesWidgetTitle">Notes</span>
+    <div class="nw-actions">
+      <button class="nw-action" type="button" id="savedNotesToggle" aria-expanded="false" aria-controls="savedNotesView">Saved notes</button>
+      <details class="nw-arrange" id="notesArrange">
+        <summary class="nw-icon" aria-label="Move or resize notes" title="Move or resize notes">
+          {% include svg/uo-line-sliders-h.svg %}
+        </summary>
+        <div class="nw-arrange-panel">
+          <div class="nw-arrange-row" role="group" aria-label="Move notes">
+            <span aria-hidden="true">Move</span>
+            <button class="nw-action" type="button" data-axis="x" data-step="-1" aria-label="Move left">←</button>
+            <button class="nw-action" type="button" data-axis="x" data-step="1" aria-label="Move right">→</button>
+            <button class="nw-action" type="button" data-axis="y" data-step="-1" aria-label="Move up">↑</button>
+            <button class="nw-action" type="button" data-axis="y" data-step="1" aria-label="Move down">↓</button>
+          </div>
+          <div class="nw-arrange-row" role="group" aria-label="Resize notes">
+            <span aria-hidden="true">Size</span>
+            <button class="nw-action" type="button" data-axis="w" data-step="-1" aria-label="Make narrower">↔−</button>
+            <button class="nw-action" type="button" data-axis="w" data-step="1" aria-label="Make wider">↔+</button>
+            <button class="nw-action" type="button" data-axis="h" data-step="-1" aria-label="Make shorter">↕−</button>
+            <button class="nw-action" type="button" data-axis="h" data-step="1" aria-label="Make taller">↕+</button>
+          </div>
+        </div>
+      </details>
+      <button
+        class="nw-icon"
+        type="button"
+        id="notesCloseBtn"
+        aria-label="Close notes"
+        title="Close notes"
+      >
+        {% include svg/uo-line-close.svg %}
+      </button>
+    </div>
+  </div>
+
+  <div class="nw-scratchpad" id="notesScratchpadView">
+    <textarea
+      id="scratchpadText"
+      class="nw-input"
+      aria-label="Study notes"
+      placeholder="Where I stopped…"
+      spellcheck="true"
+    ></textarea>
+
+    <p class="nw-notice" id="scratchpadNotice" aria-live="polite" hidden></p>
+    <p class="nw-meta" id="scratchpadCount" hidden></p>
+
+    <div class="nw-footer" id="notesActions">
+      <button type="button" class="nw-action" id="scratchpadExportBtn">Export notes</button>
+      <button type="button" class="nw-action is-danger" id="scratchpadClearBtn" aria-controls="notesConfirm">Clear notes</button>
+    </div>
+    <div class="nw-confirm" id="notesConfirm" role="group" aria-labelledby="notesConfirmTitle" hidden>
+      <p id="notesConfirmTitle">Clear these notes?</p>
+      <div class="nw-footer">
+        <button class="nw-action is-danger" type="button" id="notesConfirmClear">Clear notes</button>
+        <button class="nw-action" type="button" id="notesCancelClear">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <form class="nw-saved" id="savedNotesView" aria-label="Saved notes" hidden>
+    <div class="nw-saved-fields">
+      <label>Filter by subject <select name="filter"></select></label>
+      <label>Saved note <select name="note"></select></label>
+      <label class="nw-note-body">Note <textarea name="text" rows="4" maxlength="20000" required></textarea></label>
+      <label>Subject (optional) <input name="subject" list="savedNotesSubjects" maxlength="60" autocomplete="off"></label>
+      <datalist id="savedNotesSubjects"></datalist>
+      <label>Task (optional) <select name="task"></select></label>
+    </div>
+    <div class="nw-footer">
+      <button class="nw-action" type="submit">Save note</button>
+      <button class="nw-action" type="button" data-note-discard hidden>Discard draft</button>
+      <button class="nw-action is-danger" type="button" data-note-delete hidden>Delete note</button>
+    </div>
+    <p class="nw-notice" role="status"></p>
+  </form>
+
+  <span class="nw-grip" id="notesWidgetGrip" aria-hidden="true"></span>
+</div>

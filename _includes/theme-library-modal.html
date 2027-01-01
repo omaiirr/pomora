@@ -1,10 +1,10 @@
-<div id="tlModal" class="tl-modal">
+<div id="tlModal" class="tl-modal" role="dialog" aria-modal="true" aria-labelledby="tlTitle">
   <div id="tlBackdrop" class="tl-backdrop"></div>
   <div class="tl-panel">
     <div class="tl-header">
       <div>
         <p class="tl-eyebrow">Animated themes</p>
-        <h3 class="tl-title">Theme Library</h3>
+        <h3 class="tl-title" id="tlTitle">Theme Library</h3>
       </div>
       <button
         id="tlClose"
@@ -25,7 +25,7 @@
           type="search"
           placeholder="Search themes…"
           autocomplete="off"
-        />
+         aria-label="Search themes"/>
         <div id="tlFilters" class="tl-filters"></div>
         <div id="tlGrid" class="te-scene-grid tl-grid"></div>
         <div id="tlCount" class="tl-count"></div>

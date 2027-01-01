@@ -1,7 +1,7 @@
 ---
 layout: default
 title: Pomora
-permalink: /pomora/
+permalink: /
 ---
 
 <div class="timer-container" id="timerContainer">
@@ -28,12 +28,21 @@ permalink: /pomora/
     </select>
   </div>
 
+
 {% include planner-modal.html %}
 {% include task-popup.html %}
 {% include theme-modal.html %}
 {% include advanced-settings-modal.html %}
 {% include patch-notes-popup.html %}
 {% include statistics-popup.html %}
+{% include manual-session-modal.html %}
+
+  <!-- The study tools column and the notes widget. Inside the container on
+       purpose: every modal on this page lives in here, so the container's
+       z-index (10) is the stack they are ordered in, and the column has to sit
+       below Quick Settings (99) while staying above the countdown. `position:
+       fixed` keeps it out of the container's padding and of its `overflow`. -->
+  {% include study-panel.html %} {% include notes-widget.html %}
 {% include theme-editor-modal.html %}
 {% include theme-library-modal.html %}
 

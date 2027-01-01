@@ -1,0 +1,111 @@
+<!-- Manual session entry (study-tools plan F1).
+     Same shell as the Session Log / Expanded Settings dialogs, one step above
+     them in the stack (z-index 330) so it can open from either. Fields and
+     validation live here; the store write and re-render live in timer.js. -->
+<div
+  class="manual-modal"
+  id="manualSessionModal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="manualSessionTitle"
+  aria-hidden="true"
+>
+  <div class="manual-backdrop" id="manualSessionBackdrop"></div>
+  <div class="manual-panel">
+    <div class="manual-header">
+      <div>
+        <p class="manual-eyebrow">Study tools</p>
+        <h3 class="manual-title" id="manualSessionTitle">Add session</h3>
+      </div>
+      <button
+        type="button"
+        id="manualSessionClose"
+        class="manual-close"
+        title="Close"
+        aria-label="Close session form"
+      >
+        {% include svg/uo-line-close.svg %}
+      </button>
+    </div>
+
+    <form class="manual-form" id="manualSessionForm" novalidate>
+      <div class="manual-row">
+        <div class="manual-field">
+          <label class="manual-label" for="manualSessionDate">Start date</label>
+          <input
+            class="form-input"
+            type="date"
+            id="manualSessionDate"
+            required
+          />
+        </div>
+        <div class="manual-field">
+          <label class="manual-label" for="manualSessionTime">Start time</label>
+          <input
+            class="form-input"
+            type="time"
+            id="manualSessionTime"
+            required
+          />
+        </div>
+      </div>
+
+      <div class="manual-row">
+        <div class="manual-field">
+          <label class="manual-label" for="manualSessionDuration"
+            >Duration (minutes)</label
+          >
+          <input
+            class="form-input"
+            type="number"
+            id="manualSessionDuration"
+            inputmode="numeric"
+            min="1"
+            max="1440"
+            step="1"
+            required
+          />
+        </div>
+        <div class="manual-field">
+          <label class="manual-label" for="manualSessionType">Type</label>
+          <select class="form-input" id="manualSessionType">
+            <option value="focus">Study</option>
+            <option value="short">Short break</option>
+            <option value="long">Long break</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="manual-field">
+        <label class="manual-label" for="manualSessionSubject">Subject</label>
+        <!-- Options are copied from #subjectSelect when the dialog opens, so
+             the subject list has one source of truth (pomora.md). -->
+        <select class="form-input" id="manualSessionSubject"></select>
+      </div>
+
+      <div class="manual-field">
+        <label class="manual-label" for="manualSessionTask"
+          >Working on (optional)</label
+        >
+        <select class="form-input" id="manualSessionTask"></select>
+      </div>
+
+      <p
+        class="manual-error"
+        id="manualSessionError"
+        role="alert"
+        aria-live="polite"
+        hidden
+      ></p>
+
+      <div class="manual-actions">
+        <button type="button" class="confirm-btn-cancel" id="manualSessionCancel">
+          Cancel
+        </button>
+        <button type="submit" class="confirm-btn-primary" id="manualSessionSave">
+          Add session
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

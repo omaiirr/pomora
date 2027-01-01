@@ -51,8 +51,8 @@
 
   const VISIT_KEY = "koiPondVisits";
   const RARE_EVERY = 10; 
-  const COMPANION_EVERY = 15; 
-  const COMPANION_SLOT = 12;
+  const COMPANION_EVERY = 8; 
+  const COMPANION_SLOT = 7;
   let _memVisits = 0; 
 
   const PURPLE = "#a855f7";

@@ -1,0 +1,64 @@
+AMBIENCE CREDITS
+================
+
+All seven loops are CC0 1.0 Universal (public domain dedication). No attribution
+is legally required, for personal or commercial use — the credits below are a
+courtesy to the recordists, not an obligation.
+
+  rain-window.mp3    Rain on the House Roof Window #001    bassimat
+                     180 s
+                     https://freesound.org/people/bassimat/sounds/833924/
+
+  cafe-murmur.mp3    Ambience Coffee Shop 2                JarredGibb
+                     180 s
+                     https://freesound.org/people/JarredGibb/sounds/233281/
+
+  library-quiet.mp3  public library, distant voices
+                     and traffic                          kyles
+                     164 s
+                     https://freesound.org/people/kyles/sounds/406495/
+
+  fire-crackle.mp3   (binaural) fire crackling             yfjesse
+                     180 s
+                     https://freesound.org/people/yfjesse/sounds/734248/
+
+  ocean-waves.mp3    Gentle waves at Priory Bay, Isle of Wight   richwise
+                     120 s, from the public Freesound preview
+                     https://freesound.org/people/richwise/sounds/848039/
+
+  forest-birds.mp3   Quiet summer forest in Finland              Villehardt
+                     120 s, from the public Freesound preview
+                     https://freesound.org/people/Villehardt/sounds/613995/
+
+  woodland-stream.mp3  Stream Wyre forest 8.1.14.flac           turbostream
+                       120 s, from the public Freesound preview
+                       https://freesound.org/people/turbostream/sounds/220528/
+
+Retrieved from Freesound, November 2026.
+
+
+HOW THESE FILES WERE PREPARED
+-----------------------------
+
+Each is an excerpt of the original, not the whole recording.
+
+  Seamless loop. The loop point is a three second wrap-around crossfade, and it
+  sits at the START of the file: the recording's own tail fades out under its
+  own head fading in, then the body continues. So the first sample is the
+  recording at N-3 s, the mix lands on the recording at 3 s, and the last
+  sample is the one just before the first. On repeat there is nothing to jump.
+
+  Both curves are quarter-sine (equal power) because the two halves are
+  uncorrelated noise: linear fades sum to about -3 dB in the middle, which on
+  rain is a slow swell every loop.
+
+  Levelled. Static gain to about -30 dBFS RMS with a 0.89 peak ceiling. Static,
+  not a compressor — a compressor on rain audibly pumps.
+
+  Mono, 96 kbps MP3, 44.1 kHz — about 1.4–2.2 MB each.
+
+An MP3 also carries encoder delay and padding (a few hundred samples at each
+end). The app reads those from the file's encoder tag and trims them on decode,
+so the loop runs on recorded samples rather than on silence.
+
+The search and loop tooling is local (scripts/ is gitignored).

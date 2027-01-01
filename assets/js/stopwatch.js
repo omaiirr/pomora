@@ -1,8 +1,8 @@
-// Stopwatch logic.
 (function () {
   "use strict";
 
-  document.addEventListener("DOMContentLoaded", function () {
+  document.addEventListener("DOMContentLoaded", async function () {
+    if (WorkspaceBackup.startup && !await WorkspaceBackup.startup) return;
     var intervalId = null;
     var running = false;
     var startMark = 0;
@@ -119,7 +119,7 @@
       var swBtn = document.getElementById("stopwatchModeBtn");
       if (swBtn) swBtn.style.display = "none";
 
-      var lastMode = localStorage.getItem("lastTimerMode") || "focusMode";
+      var lastMode = PomoraStorage.read("lastTimerMode") || "focusMode";
       var modeBtn = document.getElementById(lastMode);
       if (modeBtn) {
         document.querySelectorAll(".mode-btn").forEach(function (b) {
@@ -141,7 +141,7 @@
     function syncModeTiles() {
       var sel = document.getElementById("timerModeSelect");
       if (!sel) return;
-      document.querySelectorAll(".fs-mode-tile").forEach(function (tile) {
+      document.querySelectorAll(".fs-mode-tile[data-mode]").forEach(function (tile) {
         var on = tile.dataset.mode === sel.value;
         tile.classList.toggle("active", on);
         tile.setAttribute("aria-pressed", on ? "true" : "false");
@@ -149,7 +149,7 @@
     }
 
     function initModeTiles(sel) {
-      var tiles = document.querySelectorAll(".fs-mode-tile");
+      var tiles = document.querySelectorAll(".fs-mode-tile[data-mode]");
       if (!tiles.length) return;
       tiles.forEach(function (tile) {
         tile.addEventListener("click", function () {
@@ -166,14 +166,14 @@
       var sel = document.getElementById("timerModeSelect");
       if (!sel) return false; 
 
-      var saved = localStorage.getItem("timerMode") || "pomodoro";
+      var saved = PomoraStorage.read("timerMode") || "pomodoro";
       sel.value = saved;
 
       if (saved === "stopwatch") switchToStopwatch();
 
       sel.addEventListener("change", function () {
         var val = sel.value;
-        localStorage.setItem("timerMode", val);
+        PomoraStorage.writePreference("timerMode", val);
         if (val === "stopwatch") {
           switchToStopwatch();
         } else {

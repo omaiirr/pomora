@@ -1,15 +1,480 @@
-<div class="planner-modal" id="plannerModal">
+<div
+  class="planner-modal"
+  id="plannerModal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="plannerTitle"
+  aria-describedby="plannerDescription"
+  data-initial-focus="#plannerTasksTab"
+>
   <div class="planner-card">
     <div class="planner-header">
       <div>
-        <p class="planner-label">Planner</p>
-        <h2>Task dashboard</h2>
+        <p class="planner-label" id="plannerTitle">Planner</p>
+        <h2 id="plannerHeading">Task dashboard</h2>
+        <p class="sr-only" id="plannerDescription">
+          Plan tasks and calendar events. Switch views with the Tasks and
+          Calendar tabs. Press Escape or tap outside the panel to close it.
+        </p>
       </div>
-      <button class="planner-add-btn" id="plannerAddBtn">Add Task</button>
+      <div class="planner-header-actions">
+        <button class="planner-add-btn" id="plannerAddBtn" type="button">
+          {% include svg/uo-line-plus.svg %}
+          <span>Add task</span>
+        </button>
+        <div id="calDesktopActions" hidden></div>
+      </div>
     </div>
 
-    <div class="planner-summary" id="plannerSummary"></div>
+    <!-- Two views of the same plan. Tasks stays the entry point; the calendar
+         answer "what dates do I need to prepare for?" without moving the tasks
+         out of the way. The tablist is the planner's own, not a second modal. -->
+    <div class="cal-tab-row">
+      <div class="planner-tabs" role="tablist" aria-label="Planner views">
+        <button
+          class="planner-tab is-active"
+          id="plannerTasksTab"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="plannerTasksPane"
+          data-planner-tab="tasks"
+        >
+          Tasks
+        </button>
+        <button
+          class="planner-tab"
+          id="plannerCalendarTab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="plannerCalendarPane"
+          data-planner-tab="calendar"
+          tabindex="-1"
+        >
+          Calendar
+        </button>
+      </div>
+    </div>
 
-    <div class="planner-list" id="plannerTaskList"></div>
+    <div
+      class="planner-pane is-active"
+      id="plannerTasksPane"
+      role="tabpanel"
+      aria-labelledby="plannerTasksTab"
+    >
+      <div class="planner-summary" id="plannerSummary"></div>
+      <div class="planner-list" id="plannerTaskList"></div>
+
+    </div>
+
+    <!-- Calendar (4.2). Month grid beside the agenda on desktop; the agenda
+         first and the grid folded into one date control on a phone, because
+         seven interactive columns cannot fit at 390 px. Every event action is
+         a real button with a 44 px target on touch. -->
+    <div
+      class="planner-pane"
+      id="plannerCalendarPane"
+      role="tabpanel"
+      aria-labelledby="plannerCalendarTab"
+      hidden
+    >
+      <div class="cal" id="pomoraCalendar" data-layout="month">
+        <div class="cal-toolbar">
+          <div class="cal-month-line">
+            <h3 class="cal-month" id="calMonthLabel" aria-live="polite"></h3>
+            <button
+              class="cal-nav-btn"
+              id="calPrevBtn"
+              type="button"
+              aria-label="Previous month"
+            >
+              {% include svg/uo-line-chevron-down.svg %}
+            </button>
+            <button
+              class="cal-nav-btn"
+              id="calNextBtn"
+              type="button"
+              aria-label="Next month"
+            >
+              {% include svg/uo-line-chevron-down.svg %}
+            </button>
+            <label class="cal-jump" id="calJumpWrap">
+              <span class="cal-jump-phone">Choose date</span>
+              <span class="cal-jump-desktop">
+                <svg class="uo-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></svg>
+                Jump to date
+              </span>
+              <input class="cal-input" id="calJumpDate" type="date" />
+            </label>
+            <button class="cal-today-btn" id="calTodayBtn" type="button">
+              Today
+            </button>
+          </div>
+          <details class="cal-calendars" id="calCalendars" data-connected="false">
+            <summary class="cal-ev-btn" id="calCalendarsToggle">
+              <svg class="uo-icon cal-sources-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1m2 6a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>
+              <span>Calendars</span>
+              <span class="cal-sources-status">
+                <span class="cal-source-on">Google Calendar connected</span>
+                <span class="cal-source-off">Google Calendar not connected</span>
+                <span class="cal-source-on-outlook">Outlook connected</span>
+                <span class="cal-source-off-outlook">Outlook not connected</span>
+              </span>
+            </summary>
+            <div class="cal-calendar-panel">
+              <section class="cal-provider" aria-labelledby="calGoogleHeading">
+                <div class="cal-provider-head">
+                  <h4 id="calGoogleHeading">Google Calendar</h4>
+                  <span class="cal-connection">
+                    <span class="cal-connection-dot" aria-hidden="true"></span>
+                    <span id="calGoogleStatus" role="status">Not connected</span>
+                  </span>
+                </div>
+                <div class="cal-calendar-actions">
+                  <button
+                    class="cal-ev-btn cal-icon-btn"
+                    id="calGoogleRefresh"
+                    type="button"
+                    aria-label="Refresh Google Calendar"
+                    title="Refresh"
+                    hidden
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                  </button>
+                  <button class="cal-ev-btn" id="calGoogleWrite" type="button" hidden>
+                    Enable editing
+                  </button>
+                  <button class="cal-ev-btn is-primary" id="calGoogleConnect" type="button">
+                    Connect
+                  </button>
+                </div>
+              </section>
+              <section class="cal-provider" aria-labelledby="calOutlookHeading">
+                <div class="cal-provider-head">
+                  <h4 id="calOutlookHeading">Outlook Calendar</h4>
+                  <span class="cal-connection">
+                    <span class="cal-connection-dot cal-connection-dot--outlook" aria-hidden="true"></span>
+                    <span id="calOutlookStatus" role="status">Not connected</span>
+                  </span>
+                </div>
+                <div class="cal-calendar-actions">
+                  <button
+                    class="cal-ev-btn cal-icon-btn"
+                    id="calOutlookRefresh"
+                    type="button"
+                    aria-label="Refresh Outlook Calendar"
+                    title="Refresh"
+                    hidden
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                  </button>
+                  <button class="cal-ev-btn" id="calOutlookWrite" type="button" hidden>
+                    Enable editing
+                  </button>
+                  <button class="cal-ev-btn is-primary" id="calOutlookConnect" type="button">
+                    Connect
+                  </button>
+                </div>
+              </section>
+              <div class="cal-calendar-export">
+                <p class="cal-calendar-hint">Apple Calendar: add your Google or Outlook account there, or import a .ics copy. Other apps can import a .ics copy too.</p>
+                <button class="cal-ev-btn" id="calImportBtn" type="button">Import .ics file</button>
+                <input type="file" id="calImportFile" accept=".ics,text/calendar" hidden>
+                <p class="cal-calendar-hint" id="calImportStatus" role="status"></p>
+              </div>
+              <div class="cal-calendar-foot">
+                <a class="cal-privacy-link" href="{{ '/privacy/' | relative_url }}">Privacy notice</a>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="cal-body">
+          <section class="cal-monthwrap" aria-label="Month">
+            <p class="sr-only" id="calGridHint">
+              Use the arrow keys to move between days. Press Enter or Space to
+              select a day and read its events.
+            </p>
+            <div class="cal-month-card">
+              <div class="cal-weekdays" aria-hidden="true">
+                <span data-short="Mo">Mon</span>
+                <span data-short="Tu">Tue</span>
+                <span data-short="We">Wed</span>
+                <span data-short="Th">Thu</span>
+                <span data-short="Fr">Fri</span>
+                <span data-short="Sa">Sat</span>
+                <span data-short="Su">Sun</span>
+              </div>
+              <div
+                class="cal-grid"
+                id="calGrid"
+                role="grid"
+                aria-labelledby="calMonthLabel"
+                aria-describedby="calGridHint"
+              ></div>
+              <div class="cal-month-footer" id="calMonthFooter"></div>
+            </div>
+          </section>
+
+          <!-- The agenda is the reading surface and comes first in the DOM so a
+               phone reads events before it is asked to pick a date. The editor
+               replaces it in this column on a wide screen, leaving the month
+               grid exactly where it was. -->
+          <div class="cal-side">
+            <section class="cal-agenda" aria-labelledby="calAgendaTitle">
+              <header class="cal-agenda-head">
+                <div class="cal-agenda-heading">
+                  <h3 id="calAgendaTitle">Upcoming</h3>
+                  <p id="calAgendaFrom" class="cal-agenda-from"></p>
+                </div>
+                <div class="cal-agenda-actions">
+                  <button class="cal-back" id="calBackBtn" type="button" hidden>
+                    Back to upcoming
+                  </button>
+                  <button
+                    class="cal-add-btn planner-add-btn"
+                    id="calAddBtn"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="calEventEditor"
+                  >
+                    {% include svg/uo-line-plus.svg %} Add event
+                  </button>
+                </div>
+              </header>
+              <div class="cal-agenda-list" id="calAgendaList"></div>
+            </section>
+
+            <section
+              class="cal-import"
+              id="calImportPanel"
+              aria-labelledby="calImportTitle"
+              hidden
+            >
+              <div class="cal-import-head">
+                <h3 id="calImportTitle" tabindex="-1">Import events</h3>
+                <p id="calImportSummary" class="cal-field-help"></p>
+              </div>
+              <ul id="calImportList" class="cal-import-list"></ul>
+              <p class="cal-error" id="calImportError" role="alert" hidden></p>
+              <div class="cal-import-acts">
+                <button class="cal-save" id="calImportRun" type="button">Import selected</button>
+                <button class="cal-ev-btn" id="calImportCancel" type="button">Cancel</button>
+              </div>
+            </section>
+
+            <section
+              class="cal-editor"
+              id="calEventEditor"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="calEventHeading"
+              hidden
+            >
+              <form class="cal-form" id="calEventForm" novalidate>
+                <header class="cal-editor-head">
+                  <h3 class="cal-editor-title" id="calEventHeading">Add event</h3>
+                  <button
+                    class="cal-cancel cal-editor-cancel"
+                    id="calEventCancelBtn"
+                    type="button"
+                  >
+                    Cancel
+                  </button>
+                </header>
+                <div class="cal-form-grid">
+                  <label class="cal-field" id="calEventCalendarWrap" hidden>
+                    <span>Calendar</span>
+                    <select class="cal-input" id="calEventCalendar" aria-describedby="calEventGoogleHelp"></select>
+                  </label>
+                  <p class="cal-field-help" id="calEventGoogleHelp" hidden></p>
+                  <label class="cal-field">
+                    <span>Event name</span>
+                    <input
+                      class="cal-input"
+                      id="calEventTitle"
+                      type="text"
+                      maxlength="140"
+                      placeholder="Physics exam"
+                      autocomplete="off"
+                      required
+                    />
+                  </label>
+                  <div class="cal-form-row">
+                    <label class="cal-field">
+                      <span>Date</span>
+                      <input class="cal-input" id="calEventDate" type="date" required />
+                    </label>
+                    <label class="cal-field">
+                      <span>Subject <span class="cal-optional">(optional)</span></span>
+                      <select class="cal-input" id="calEventSubject">
+                        <option value="">No subject</option>
+                      </select>
+                    </label>
+                    <label class="cal-field" id="calEventEndDateWrap" hidden>
+                      <span>Last day <span class="cal-optional">(optional)</span></span>
+                      <input class="cal-input" id="calEventEndDate" type="date" />
+                    </label>
+                  </div>
+                  <div class="cal-color-toggle-row">
+                    <div
+                      class="cal-color-field"
+                      role="group"
+                      aria-labelledby="calEventColorLabel"
+                    >
+                    <span class="cal-color-label" id="calEventColorLabel">Color</span>
+                    <div class="cal-color-options">
+                      <label class="cal-color-option" title="Automatic">
+                        <input
+                          class="cal-color-input"
+                          type="radio"
+                          name="calEventColor"
+                          value=""
+                          aria-label="Automatic, uses the subject color"
+                          checked
+                        />
+                        <span class="cal-color-swatch is-auto" aria-hidden="true"></span>
+                      </label>
+                      <label class="cal-color-option" title="Rose">
+                        <input
+                          class="cal-color-input"
+                          type="radio"
+                          name="calEventColor"
+                          value="#e11d48"
+                          aria-label="Rose"
+                        />
+                        <span
+                          class="cal-color-swatch"
+                          style="--swatch: #e11d48"
+                          aria-hidden="true"
+                        ></span>
+                      </label>
+                      <label class="cal-color-option" title="Amber">
+                        <input
+                          class="cal-color-input"
+                          type="radio"
+                          name="calEventColor"
+                          value="#f59e0b"
+                          aria-label="Amber"
+                        />
+                        <span
+                          class="cal-color-swatch"
+                          style="--swatch: #f59e0b"
+                          aria-hidden="true"
+                        ></span>
+                      </label>
+                      <label class="cal-color-option" title="Emerald">
+                        <input
+                          class="cal-color-input"
+                          type="radio"
+                          name="calEventColor"
+                          value="#10b981"
+                          aria-label="Emerald"
+                        />
+                        <span
+                          class="cal-color-swatch"
+                          style="--swatch: #10b981"
+                          aria-hidden="true"
+                        ></span>
+                      </label>
+                      <label class="cal-color-option" title="Sky">
+                        <input
+                          class="cal-color-input"
+                          type="radio"
+                          name="calEventColor"
+                          value="#0ea5e9"
+                          aria-label="Sky"
+                        />
+                        <span
+                          class="cal-color-swatch"
+                          style="--swatch: #0ea5e9"
+                          aria-hidden="true"
+                        ></span>
+                      </label>
+                      <label class="cal-color-option" title="Violet">
+                        <input
+                          class="cal-color-input"
+                          type="radio"
+                          name="calEventColor"
+                          value="#8b5cf6"
+                          aria-label="Violet"
+                        />
+                        <span
+                          class="cal-color-swatch"
+                          style="--swatch: #8b5cf6"
+                          aria-hidden="true"
+                        ></span>
+                      </label>
+                      <label class="cal-color-option" title="Slate">
+                        <input
+                          class="cal-color-input"
+                          type="radio"
+                          name="calEventColor"
+                          value="#64748b"
+                          aria-label="Slate"
+                        />
+                        <span
+                          class="cal-color-swatch"
+                          style="--swatch: #64748b"
+                          aria-hidden="true"
+                        ></span>
+                      </label>
+                    </div>
+                    </div>
+                    <label class="cal-toggle">
+                      <input id="calEventAllDay" type="checkbox" checked />
+                      <span class="cal-toggle-track" aria-hidden="true"></span>
+                      <span class="cal-toggle-label">All day</span>
+                    </label>
+                  </div>
+                  <div class="cal-time-grid" id="calEventTimes" hidden>
+                    <label class="cal-field">
+                      <span>Start</span>
+                      <input class="cal-input" id="calEventStart" type="time" />
+                    </label>
+                    <label class="cal-field">
+                      <span>End (optional)</span>
+                      <input class="cal-input" id="calEventEnd" type="time" />
+                    </label>
+                  </div>
+                  <div class="cal-reminder-field">
+                    <label class="cal-field">
+                      <span>Reminder</span>
+                      <select
+                        class="cal-input"
+                        id="calEventReminder"
+                        aria-describedby="calEventReminderHelp"
+                      >
+                        <option value="none">No reminder</option>
+                        <option value="day">On the day</option>
+                        <option value="1day">1 day before</option>
+                      </select>
+                    </label>
+                    <p class="cal-field-help" id="calEventReminderHelp">
+                      Export this event and confirm the alert in your calendar
+                      app.
+                    </p>
+                  </div>
+                </div>
+                <p class="cal-error" id="calEventError" role="alert" hidden></p>
+                <p class="cal-field-help" id="calEventProgress" role="status" hidden></p>
+                <button class="cal-ev-btn" id="calEventGoogleAccess" type="button" hidden>
+                  Reconnect Google editing
+                </button>
+                <div class="cal-form-acts">
+                  <button class="cal-save" id="calEventSaveBtn" type="submit">
+                    Save event
+                  </button>
+                  <button class="cal-remove" id="calEventDeleteBtn" type="button" hidden>
+                    Delete
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </div>

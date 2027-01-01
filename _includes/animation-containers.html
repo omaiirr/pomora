@@ -31,8 +31,8 @@
 
 <video
   id="bgVideo"
+  aria-hidden="true"
   muted
-  autoplay
   loop
   playsinline
   style="
@@ -104,7 +104,6 @@
     id="teExitPreviewBtn"
     type="button"
     style="
-      background: rgba(239, 68, 68, 0.85);
       color: #fff;
       border: none;
       border-radius: 10px;
@@ -116,7 +115,5 @@
       transition: background 0.2s;
       display: none;
     "
-    onmouseover="this.style.background='rgba(239,68,68,1)'"
-    onmouseout="this.style.background='rgba(239,68,68,0.85)'"
   >{% include svg/uo-line-close.svg %} Exit Preview</button>
 </div>

@@ -1,0 +1,371 @@
+<!-- Study tools tray. The same card as Quick Settings
+     and the Planner, docked to the left edge. Its hierarchy is now the one the
+     study-tools redesign established:
+
+     - one header with the panel's name, sound and minimise;
+     - one compact current-task row (the chip, the logged figure, Done);
+     - Tasks with quick add and the queue;
+     - Plan with the exam countdown and weekly targets;
+     - the two quiet footer verbs.
+
+     Start stays on the clock and in a task's drawer; it is not a third control
+     in this row. The panel is inside #timerContainer so it shares the app's
+     stacking context, and `position: fixed` keeps it out of the container's
+     overflow. -->
+<aside class="tools" id="studyTools" aria-labelledby="studyToolsTitle">
+  <header class="tools-head">
+    <h2 class="tools-title" id="studyToolsTitle">Study tools</h2>
+    <button
+      class="tools-snd"
+      id="soundPickBtn"
+      type="button"
+      aria-expanded="false"
+      aria-controls="soundLibrary"
+      aria-label="Sound"
+      title="Sound"
+    >
+      <svg class="uo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 9.5v5M8 6.5v11M12 4v16M16 7.5v9M20 10v4" />
+      </svg>
+      <span class="tools-snd-label">Sound</span>
+      <span class="tools-snd-dot" aria-hidden="true"></span>
+    </button>
+    <button
+      class="tools-min"
+      id="studyCollapseBtn"
+      type="button"
+      aria-expanded="true"
+      aria-controls="studyToolsBody"
+      aria-label="Minimise study tools (T)"
+      title="Minimise study tools (T)"
+    >
+      <span class="tools-min-chev" aria-hidden="true">
+        {% include svg/uo-line-chevron-down.svg %}
+      </span>
+    </button>
+  </header>
+
+  <section class="tools-current" aria-labelledby="studyCurrentLabel">
+    <div class="tools-current-line">
+      <h3 class="tools-label" id="studyCurrentLabel">Current task</h3>
+      <span class="tools-now-fig" id="studyNowFigure"></span>
+    </div>
+    <div class="tools-current-row">
+      <div class="task-line-wrap" id="taskChipWrap">
+        <button
+          type="button"
+          class="task-line is-unlinked"
+          id="taskChip"
+          aria-expanded="false"
+          aria-controls="taskLinkMenu"
+          aria-describedby="taskChipSubject"
+          aria-label="Choose a task for this session"
+        >
+          <span class="task-line-dot" aria-hidden="true"></span>
+          <span class="task-line-title" id="taskChipTitle">Choose a task</span>
+          <span class="task-line-subject" id="taskChipSubject" hidden></span>
+          <span class="task-line-chev" aria-hidden="true">
+            {% include svg/uo-line-chevron-down.svg %}
+          </span>
+        </button>
+      </div>
+      <button
+        class="tools-done"
+        id="studyDoneBtn"
+        type="button"
+        aria-label="Complete the linked task"
+        title="Complete the task this session is filed under"
+        disabled
+        hidden
+      >
+        Done
+      </button>
+    </div>
+    <div class="task-link-menu" id="taskLinkMenu" aria-label="Change the task this session is filed under"></div>
+  </section>
+
+  <div
+    class="tools-body"
+    id="studyToolsBody"
+    role="region"
+    aria-label="Study tools content"
+    tabindex="0"
+  >
+    <div class="tools-view-tabs" role="tablist" aria-label="Study tools views">
+      <button id="studyTasksTab" type="button" role="tab" aria-selected="true" aria-controls="studyTasksPane">Tasks</button>
+      <button id="studyPlanTab" type="button" role="tab" aria-selected="false" aria-controls="studyPlanPane" tabindex="-1">Plan</button>
+      <button id="studyTodayTab" type="button" role="tab" aria-selected="false" aria-controls="studyTodayPane" tabindex="-1">Today</button>
+    </div>
+    <section class="tools-sec" id="studyTodayPane" role="tabpanel" aria-labelledby="studyTodayTab" hidden>
+      <div id="studyTodayContent"></div>
+      <div class="tools-today-actions">
+        <button type="button" class="tools-goal-act" id="studyTodayPlanner">Open Planner</button>
+      </div>
+    </section>
+    <section class="tools-sec" id="studyTasksPane" role="tabpanel" aria-labelledby="studyTasksTab">
+      <form class="tools-add" id="studyAddForm" novalidate>
+        <div class="tools-add-row">
+          <input
+            type="text"
+            id="studyAddInput"
+            class="tools-add-input"
+            placeholder="Add a task"
+            aria-label="New task title"
+            aria-describedby="studyAddHint"
+            autocomplete="off"
+            enterkeyhint="done"
+            maxlength="140"
+          />
+          <button
+            type="submit"
+            id="studyAddBtn"
+            class="tools-add-btn"
+            aria-label="Add task"
+            title="Add task"
+            disabled
+          >
+            <svg
+              class="uo-icon"
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        </div>
+        <div class="tools-add-chips" id="studyAddChips" hidden></div>
+        <div
+          class="tools-add-suggest"
+          id="studyAddSuggest"
+          role="group"
+          aria-label="Subjects"
+          hidden
+        ></div>
+        <p class="tools-add-hint" id="studyAddHint">Use 25m for an estimate and @subject to file it.</p>
+      </form>
+
+      <div class="tools-undo" id="studyUndo" role="status" hidden>
+        <span class="tools-undo-text" id="studyUndoText"></span>
+        <button class="tools-undo-btn" id="studyUndoBtn" type="button">Undo</button>
+      </div>
+
+      <div class="tools-section-head">
+        <h3 class="tools-label">Up next</h3>
+        <span class="tools-count" id="studyTaskCount">0 queued</span>
+      </div>
+      <ul class="tools-tasks" id="studyTaskList"></ul>
+
+      <details class="tools-done-group" id="studyDoneGroup" hidden>
+        <summary class="tools-done-sum">
+          <span>Completed</span>
+          <span class="tools-done-count" id="studyDoneCount">0</span>
+        </summary>
+        <ul class="tools-tasks" id="studyDoneList"></ul>
+      </details>
+    </section>
+
+    <section class="tools-plan" id="studyPlanPane" role="tabpanel" aria-labelledby="studyPlanTab" hidden>
+
+      <div class="tools-plan-block">
+        <div class="tools-plan-head">
+          <h3 class="tools-label"><span>Exam</span></h3>
+          <button
+            class="tools-goal-add"
+            id="studyExamAddBtn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="studyExamForm"
+          >
+            Add date
+          </button>
+        </div>
+        <div class="tools-goal" id="studyExamRow" hidden>
+          <div class="tools-goal-info">
+            <span class="tools-goal-name" id="studyExamName"></span>
+            <span class="tools-goal-when" id="studyExamDate"></span>
+          </div>
+          <div class="tools-goal-status">
+            <span class="tools-goal-count" id="studyExamFigure"></span>
+            <button
+              class="tools-goal-act"
+              id="studyExamEditBtn"
+              type="button"
+              aria-expanded="false"
+              aria-controls="studyExamForm"
+            >
+              Edit
+            </button>
+          </div>
+        </div>
+        <p class="tools-empty" id="studyExamEmpty">Add an exam date to see the countdown.</p>
+        <form class="tools-goal-form" id="studyExamForm" novalidate hidden>
+          <label class="tools-goal-field">
+            <span>Name</span>
+            <input
+              id="studyExamInput"
+              type="text"
+              maxlength="80"
+              placeholder="Chemistry Paper 1"
+              autocomplete="off"
+            />
+          </label>
+          <label class="tools-goal-field">
+            <span>Calendar event</span>
+            <select id="studyExamEvent">
+              <option value="">No calendar event</option>
+              <option value="create">Create a calendar event</option>
+            </select>
+          </label>
+          <label class="tools-goal-field">
+            <span id="studyExamDateLabel">Date</span>
+            <input id="studyExamDateInput" type="date" required />
+          </label>
+          <div class="tools-goal-acts">
+            <button class="tools-goal-save" id="studyExamSaveBtn" type="submit" disabled>
+              Save
+            </button>
+            <button class="tools-goal-cancel" id="studyExamCancelBtn" type="button">Cancel</button>
+            <button class="tools-goal-remove" id="studyExamClearBtn" type="button">
+              Remove
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="tools-plan-block tools-plan-week">
+        <div class="tools-plan-head">
+          <h3 class="tools-label"><span>Weekly targets</span></h3>
+          <button
+            class="tools-goal-add"
+            id="studyWeekAddBtn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="studyTargetForm"
+          >
+            Set target
+          </button>
+        </div>
+        <ul class="tools-week" id="studyWeekList" aria-label="Weekly targets" hidden></ul>
+        <p class="tools-empty" id="studyWeekEmpty">Set a weekly study goal for a subject.</p>
+        <p class="tools-week-today" id="studyToday"></p>
+        <form class="tools-goal-form" id="studyTargetForm" novalidate hidden>
+          <label class="tools-goal-field">
+            <span>Subject</span>
+            <select id="studyTargetSubject"></select>
+          </label>
+          <label class="tools-goal-field">
+            <span>Hours a week</span>
+            <input
+              id="studyTargetHours"
+              type="number"
+              min="0"
+              max="60"
+              step="0.5"
+              inputmode="decimal"
+              placeholder="3"
+            />
+          </label>
+          <div class="tools-goal-acts">
+            <button class="tools-goal-save" type="submit">Save</button>
+            <button class="tools-goal-cancel" id="studyTargetCancelBtn" type="button">
+              Cancel
+            </button>
+            <button class="tools-goal-remove" id="studyTargetClearBtn" type="button">
+              Remove
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <section class="sound-lib" id="soundLibrary" aria-label="Sound library" hidden>
+    <div class="sound-lib-top">
+      <span class="sound-pick-name" id="soundPickName">Choose a sound</span>
+      <div class="sound-lib-actions">
+        <button
+          class="sound-play"
+          id="soundPlayBtn"
+          type="button"
+          aria-pressed="false"
+          aria-label="Play ambient sound"
+          title="Play ambient sound"
+        >
+          <svg class="sound-ico-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5.5 19 12 8 18.5z" />
+          </svg>
+          <svg class="sound-ico-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="7" y="5" width="3.5" height="14" rx="1" />
+            <rect x="13.5" y="5" width="3.5" height="14" rx="1" />
+          </svg>
+        </button>
+        <button class="sound-play" id="soundLibraryClose" type="button" aria-label="Close sound library">
+          {% include svg/uo-line-close.svg %}
+        </button>
+      </div>
+    </div>
+    <div class="sound-vol-wrap">
+      <label for="soundVolume">Volume</label>
+      <input
+        type="range"
+        id="soundVolume"
+        class="sound-vol"
+        min="0"
+        max="100"
+        step="1"
+        value="45"
+        aria-label="Ambient volume"
+        aria-valuetext="45 percent"
+      />
+      <span class="sound-vol-value" id="soundVolumeValue" aria-hidden="true">45%</span>
+    </div>
+    <input
+      type="search"
+      id="soundSearch"
+      class="sound-search"
+      placeholder="Search sounds"
+      aria-label="Search sounds"
+      autocomplete="off"
+    />
+    <div class="sound-lib-scroll">
+      <div class="sound-lib-list" id="soundLibList" role="group" aria-label="Sounds"></div>
+    </div>
+    <p class="sound-status" id="audioStatus" aria-live="polite"></p>
+  </section>
+  <div class="tools-foot">
+    <div class="tools-acts">
+      <button class="tools-act" id="studyFocusBtn" type="button" aria-pressed="false">
+        <svg class="uo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5m0 6v5h-5m-6 0H4v-5m8-5v4m-2-2h4"/></svg>
+        Focus mode
+      </button>
+      <button class="tools-act" id="studyNotesBtn" type="button" aria-controls="notesWidget" aria-expanded="false">
+        <svg class="uo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h3"/></svg>
+        Notes
+      </button>
+    </div>
+  </div>
+  <input
+    type="file"
+    id="audioFileInput"
+    accept="audio/*"
+    class="sound-file-input"
+    aria-label="Choose an audio file"
+  />
+</aside>
+
+<button
+  class="tools-tab"
+  id="studyTab"
+  type="button"
+  aria-controls="studyTools"
+  aria-expanded="false"
+  aria-label="Show study tools (T)"
+  title="Study tools (T)"
+>
+  <span aria-hidden="true">{% include svg/uo-line-chevron-down.svg %}</span>
+</button>

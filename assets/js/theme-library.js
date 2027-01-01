@@ -16,7 +16,6 @@ const ThemeLibrary = (() => {
   let _filter = "all";
   let _built = false;
   let _applying = false;
-  // Keep the scene grid loading state until the lazy scene files settle.
   let _librarySettled = false;
 
   function _libraryReady() {
@@ -129,11 +128,14 @@ const ThemeLibrary = (() => {
       if (moodSet) visible = visible.filter((s) => moodSet.has(s.id));
     }
     const activeId = _activeSceneId();
+    const focusedScene = grid.contains(document.activeElement) && document.activeElement.dataset.scene;
     grid.innerHTML = visible.map((s) => _cardHTML(s, activeId)).join("");
     const count = document.getElementById("tlCount");
     if (count)
       count.textContent = `${visible.length} of ${scenes.length} themes`;
     _wireCards(grid);
+    if (focusedScene)
+      grid.querySelector(`[data-scene="${CSS.escape(focusedScene)}"]`)?.focus({ preventScroll: true });
     ThemeEngine._renderSceneThumbs(grid);
   }
 
@@ -316,6 +318,7 @@ const ThemeLibrary = (() => {
       btn.addEventListener("click", () => {
         _filter = btn.dataset.filter;
         _renderFilters();
+        wrap.querySelector(".tl-filter-pill.active")?.focus({ preventScroll: true });
         _renderGrid();
       });
     });
@@ -425,7 +428,8 @@ ThemeEngine.discardThemeLibrarySelection = function () {
   ThemeLibrary.discardPending();
 };
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  if (WorkspaceBackup.startup && !await WorkspaceBackup.startup) return;
   if (typeof ThemeLibrary === "undefined") return;
   ThemeLibrary.wire();
 });

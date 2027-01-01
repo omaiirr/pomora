@@ -1,0 +1,60 @@
+Third-party notices
+
+These notices cover the bundled components identified below.
+
+Cvless site theme
+Copyright (c) 2020 Michele Piazzai
+https://github.com/piazzai/cvless
+
+Bootstrap 5.2.0
+Copyright (c) 2011-2022 Twitter, Inc.
+Copyright (c) 2011-2022 The Bootstrap Authors
+https://github.com/twbs/bootstrap/tree/v5.2.0
+
+Open Color
+Copyright (c) 2016 heeyeun
+https://github.com/yeun/open-color
+
+Particles.js
+Copyright (c) 2015, Vincent Garreau
+https://github.com/VincentGarreau/particles.js
+
+Iconoir icons included with Cvless
+Copyright (c) 2021 Luca Burgio
+https://github.com/iconoir-icons/iconoir
+
+MIT License for the above components
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Fonts and sound
+
+See fonts/Piazzolla-OFL.txt for Piazzolla and Piazzolla SC and
+fonts/Manrope-OFL.txt for Manrope. The Hack font files embed their MIT and
+Bitstream Vera notices. See https://github.com/source-foundry/Hack/blob/master/LICENSE.md.
+
+See audio/ambience/CREDITS.txt for source recordings and CC0 credits.
+
+Google Fonts serves Plus Jakarta Sans (SIL OFL 1.1).
+https://github.com/google/fonts/blob/main/ofl/plusjakartasans/OFL.txt
+
+The Font Awesome Free stylesheet and icon fonts come from cdnjs.
+Font Awesome Free distributes its code under MIT, font files under SIL
+OFL 1.1 and SVG and JavaScript icon assets under CC BY 4.0.
+https://fontawesome.com/license/free

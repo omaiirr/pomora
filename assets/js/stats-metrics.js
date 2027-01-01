@@ -1,4 +1,3 @@
-// Pure study math for the analytics modal.
 const StatsMetrics = (() => {
   const DAY_MS = 864e5;
 
@@ -27,6 +26,27 @@ const StatsMetrics = (() => {
   const isFocus = (s) => !!s && s.type === "focus";
   const focusSessions = (sessions) => (sessions || []).filter(isFocus);
   const dayKey = (d) => new Date(d).toDateString();
+
+  function focusProgress(sessions, now, weekStart) {
+    const todayKey = dayKey(now);
+    const today = { blocks: 0, minutes: 0 };
+    const week = { total: 0, bySubject: Object.create(null) };
+    // Session dates are end instants. Weekly targets group free-text subjects by name.
+    for (const session of sessions) {
+      if (!isFocus(session) || !session.date) continue;
+      const end = new Date(session.date);
+      const minutes = Number(session.duration) || 0;
+      if (end.toDateString() === todayKey) {
+        today.blocks++;
+        today.minutes += minutes;
+      }
+      if (!(end >= weekStart && end <= now)) continue;
+      week.total += minutes;
+      const subject = String(session.subject || "").trim().toLowerCase();
+      if (subject) week.bySubject[subject] = (week.bySubject[subject] || 0) + minutes;
+    }
+    return { today, week };
+  }
 
   function startOf(session) {
     const end = new Date(session.date);
@@ -324,6 +344,7 @@ const StatsMetrics = (() => {
     WEEKDAYS,
     BUCKETS,
     focusSessions,
+    focusProgress,
     startOf,
     dayKey,
     formatMinutes,

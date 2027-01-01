@@ -1,10 +1,16 @@
-<head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  {% if page.title == "Pomora" %}
+  <meta name="referrer" content="strict-origin" />
+  {% endif %}
+  {% if page.title == "Pomora" %}
+  <meta http-equiv="Content-Security-Policy"
+    content="script-src 'self' https://accounts.google.com/gsi/client; object-src 'none'; base-uri 'none'" />
+  {% endif %}
 
   <title>
-    {% if page.layout == "home" %} {{ site.title }} {% else %} {{ site.title }}
-    &middot; {{ page.title }} {% endif %}
+    {% if page.layout == "home" or page.title == site.title %} {{ site.title }}
+    {% else %} {{ site.title }} &middot; {{ page.title }} {% endif %}
   </title>
 
   <link
@@ -43,17 +49,9 @@
   {% endif %}
 
   <link
-    rel="alternate"
-    type="application/atom+xml"
-    title="{{ site.title }}"
-    href="{{ 'atom.xml' | relative_url }}"
-  />
-
-  <link
     rel="icon"
     type="image/svg+xml"
     href="{{ '/assets/logo.svg' | relative_url }}"
   />
 
   {% seo title=false %}
-</head>

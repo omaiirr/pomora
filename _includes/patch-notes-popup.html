@@ -1,27 +1,54 @@
-<div class="patch-notes-popup" id="patchNotesPopup">
+<div
+  class="patch-notes-popup"
+  id="patchNotesPopup"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="patchNotesTitle"
+  aria-describedby="patchNotesSubtitle"
+  data-initial-focus="#patchNotesCloseBtn"
+>
   <div class="patch-notes-card">
     <div class="patch-notes-header">
       <div>
         <p class="patch-notes-eyebrow">Release Notes</p>
-        <h2 class="patch-notes-title">What&rsquo;s new</h2>
+        <h2 class="patch-notes-title" id="patchNotesTitle">What&rsquo;s new</h2>
         <p class="patch-notes-subtitle" id="patchNotesSubtitle"></p>
       </div>
       <button
         class="patch-notes-close"
         id="patchNotesCloseBtn"
-        aria-label="Close"
+        aria-label="Close release notes"
       >
         {% include svg/uo-line-close.svg %}
       </button>
     </div>
 
-    <div class="patch-notes-body" id="patchNotesList">
-      <!-- Notes render dynamically -->
+    <div
+      class="patch-notes-body"
+      id="patchNotesList"
+      role="region"
+      aria-label="Release history"
+      tabindex="0"
+    >
     </div>
   </div>
 </div>
 
-<div class="update-notice-popup" id="updateNoticePopup">
+<p
+  class="sr-only"
+  id="updateNoticeAnnouncer"
+  role="status"
+  aria-live="polite"
+  aria-atomic="true"
+></p>
+<div
+  class="update-notice-popup"
+  id="updateNoticePopup"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="updateNoticeTitle"
+  aria-describedby="updateNoticeSummary"
+>
   <div class="update-notice-card">
     <div class="update-notice-header">
       <div>
@@ -37,7 +64,7 @@
       <button
         class="patch-notes-close"
         id="dismissUpdateNoticeBtn"
-        aria-label="Close"
+        aria-label="Close update notice"
       >
         {% include svg/uo-line-close.svg %}
       </button>

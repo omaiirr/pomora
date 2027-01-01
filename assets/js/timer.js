@@ -1,12 +1,5 @@
-// Timer UI, settings, and session flow logic.
-document.addEventListener("DOMContentLoaded", function () {
-  function escapeHTML(str) {
-    if (!str) return "";
-    const div = document.createElement("div");
-    div.textContent = str;
-    return div.innerHTML;
-  }
-
+document.addEventListener("DOMContentLoaded", async function () {
+  if (WorkspaceBackup.startup && !await WorkspaceBackup.startup) return;
   function createSafeElement(tagName, attrs = {}, textContent = "") {
     const el = document.createElement(tagName);
     Object.entries(attrs).forEach(([key, value]) => {
@@ -36,17 +29,24 @@ document.addEventListener("DOMContentLoaded", function () {
   let currentMode = "focus";
   let interval = null;
   let running = false;
+  /* False until the audio controls exist in this closure: the engine can
+     announce changes during boot, and a paint that runs before the element
+     constants are initialised would throw instead of drawing. */
+  let audioPaintReady = false;
   let remaining = modes.focus;
   let currentSubject = null;
-  let autoStartBreak = localStorage.getItem("autoStartBreak") !== "false";
+  /* Which task the current block is filed under (F2). Per block, in memory:
+     a reload stops the timer, so there is no block left for a link to follow. */
+  let linkedTaskId = null;
+  let autoStartBreak = PomoraStorage.read("autoStartBreak") !== "false";
 
   function applyAutoBreakToggle() {
     const toggle = document.getElementById("autoStartBreakToggle");
     if (toggle) {
       toggle.checked = autoStartBreak;
       toggle.addEventListener("change", (e) => {
-        autoStartBreak = e.target.checked;
-        localStorage.setItem("autoStartBreak", autoStartBreak);
+        if (PomoraStorage.writePreference("autoStartBreak", e.target.checked))
+          autoStartBreak = e.target.checked;
       });
     }
   }
@@ -62,20 +62,10 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function getStats() {
-    return (
-      safeJSONParse(localStorage.getItem("timerStats"), {
-        totalStudyTime: 0,
-        totalBreakTime: 0,
-        sessions: [],
-      }) || {
-        totalStudyTime: 0,
-        totalBreakTime: 0,
-        sessions: [],
-      }
-    );
+    return PomoraData.getStats();
   }
   function saveStats(stats) {
-    localStorage.setItem("timerStats", JSON.stringify(stats));
+    return PomoraData.saveStats(stats);
   }
   function formatStudyMinutes(total) {
     if (typeof StatsMetrics !== "undefined")
@@ -86,8 +76,17 @@ document.addEventListener("DOMContentLoaded", function () {
     const m = mins % 60;
     return m ? `${h}h ${m}m` : `${h}h`;
   }
+  function refreshStudyPanel() {
+    if (typeof StudyPanel !== "undefined" && StudyPanel.refresh)
+      StudyPanel.refresh();
+    /* The calendar export's availability is derived from the same records
+       (F4): a logged block can turn a disabled button on, and statistics off
+       turns both of them off. */
+    syncIcsExport();
+  }
+
   function subjectTotals(sessions) {
-    const totals = {};
+    const totals = Object.create(null);
     (sessions || [])
       .filter((s) => s.type === "focus")
       .forEach((s) => {
@@ -97,34 +96,61 @@ document.addEventListener("DOMContentLoaded", function () {
     return totals;
   }
 
-  function logSession(type, duration) {
-    if (!statisticsEnabled) return;
-    const stats = getStats();
-    stats.sessions.push({
-      type,
-      duration,
-      subject: currentSubject,
-      date: new Date().toISOString(),
-    });
-    if (type === "focus") {
-      stats.totalStudyTime += duration;
+  const pendingSessions = [];
 
-      stats.subjectTime = subjectTotals(stats.sessions);
-    } else {
-      stats.totalBreakTime += duration;
+  function flushPendingSessions() {
+    if (!pendingSessions.length) return true;
+    try {
+      while (pendingSessions.length) {
+        const { type, duration, options } = pendingSessions[0];
+        PomoraData.logSession(type, duration, options);
+        pendingSessions.shift();
+      }
+    } catch {
+      return false;
     }
-    saveStats(stats);
+    window.removeEventListener("beforeunload", warnUnsavedSessions);
+    refreshStudyPanel();
+    return true;
   }
 
-  /* Stopwatch lives in its own module; give it the same logging path so a
-     reset there lands in the same session log. Takes milliseconds — the
-     stopwatch's natural unit — and converts to the minutes the stats store. */
+  function warnUnsavedSessions(event) {
+    if (flushPendingSessions()) return;
+    event.preventDefault();
+    event.returnValue = "";
+  }
+
+  function logSession(type, duration, end = Date.now()) {
+    if (!statisticsEnabled) return;
+    /* The link is read at completion, not at start, which is what makes a
+       mid-block switch retag the whole block in one write (D12). A task's
+       subject wins over the timer's: the task is the more specific statement
+       of what the block was for. */
+    const task = linkedTaskId ? tasks.find((t) => t.id === linkedTaskId) : null;
+    pendingSessions.push({
+      type,
+      duration,
+      options: {
+        end: new Date(end),
+        subject: task && task.subject ? task.subject : currentSubject,
+        taskId: task ? task.id : null,
+        taskTitle: task ? task.title || null : null,
+      },
+    });
+    if (!flushPendingSessions()) {
+      window.addEventListener("beforeunload", warnUnsavedSessions);
+      reportStorageError("Study time could not be saved. Keep this tab open and check browser storage. Pomora will retry.");
+    }
+  }
+
   window.logStudySession = function (type, ms) {
     if (!(ms > 0) || !statisticsEnabled) return;
     logSession(type, ms / 60000);
   };
   function resetStats() {
-    localStorage.removeItem("timerStats");
+    /* Writes an empty v2 store rather than removing the key, so the version
+       marker (and the migration backup) survive a stats reset. */
+    PomoraData.resetStats();
   }
   const RANGE_LABELS = {
     today: "Today",
@@ -232,7 +258,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function getQuickStatsRange() {
-    const stored = localStorage.getItem("quickStatsRange");
+    const stored = PomoraStorage.read("quickStatsRange");
     return RANGE_LABELS[stored] ? stored : "all";
   }
 
@@ -268,32 +294,35 @@ document.addEventListener("DOMContentLoaded", function () {
     return Math.min(n, MAX_MINUTES);
   }
 
-  function updateModes() {
-    modes.focus = clampMinutes(customFocusInput.value, 25) * 60;
-    modes.short = clampMinutes(customShortInput.value, 5) * 60;
-    modes.long = clampMinutes(customLongInput.value, 15) * 60;
-    customFocusInput.value = modes.focus / 60;
-    customShortInput.value = modes.short / 60;
-    customLongInput.value = modes.long / 60;
-    localStorage.setItem(
-      "timerModes",
-      JSON.stringify({
-        focus: customFocusInput.value,
-        short: customShortInput.value,
-        long: customLongInput.value,
-      }),
-    );
+  function updateModes({ persist = true, strict = false } = {}) {
+    const focus = clampMinutes(customFocusInput.value, 25);
+    const short = clampMinutes(customShortInput.value, 5);
+    const long = clampMinutes(customLongInput.value, 15);
+
+    if (persist) {
+      const value = JSON.stringify({ focus: String(focus), short: String(short), long: String(long) });
+      if (strict) localStorage.setItem("timerModes", value);
+      else if (!PomoraStorage.writePreference("timerModes", value)) return false;
+    }
+
+    modes.focus = focus * 60;
+    modes.short = short * 60;
+    modes.long = long * 60;
+    customFocusInput.value = focus;
+    customShortInput.value = short;
+    customLongInput.value = long;
+    return true;
   }
 
   function loadSavedModes() {
-    const saved = localStorage.getItem("timerModes");
+    const saved = PomoraStorage.read("timerModes");
     if (saved) {
       const parsed = safeJSONParse(saved, null);
       if (parsed) {
         customFocusInput.value = parsed.focus;
         customShortInput.value = parsed.short;
         customLongInput.value = parsed.long;
-        updateModes();
+        updateModes({ persist: false });
       }
     }
   }
@@ -304,11 +333,28 @@ document.addEventListener("DOMContentLoaded", function () {
     display.textContent = `${String(m).padStart(2, "0")} : ${String(s).padStart(2, "0").replace(/ /g, "")} `;
   }
 
+  function syncAudioPhase() {
+    if (typeof AmbientAudio === "undefined") return;
+    AmbientAudio.setPhase(running ? currentMode : "idle");
+  }
+
   function setActiveMode(mode) {
+    clearTimeout(phaseTransition);
+    pausedRemainingMs = null;
+    sessionElapsedMs = 0;
+    segmentStart = null;
+    endTime = null;
     currentMode = mode;
     focusModeBtn.classList.toggle("active", mode === "focus");
     shortBreakBtn.classList.toggle("active", mode === "short");
     longBreakBtn.classList.toggle("active", mode === "long");
+    [
+      [focusModeBtn, "focus"],
+      [shortBreakBtn, "short"],
+      [longBreakBtn, "long"],
+    ].forEach(([btn, name]) => {
+      if (btn) btn.setAttribute("aria-pressed", mode === name ? "true" : "false");
+    });
 
     if (mode === "focus") {
       remaining = modes.focus;
@@ -324,7 +370,10 @@ document.addEventListener("DOMContentLoaded", function () {
     if (timerTick) clearInterval(timerTick);
     timerTick = null;
     running = false;
+    startBtn.textContent = "Start";
+    startBtn.classList.remove("pause-state");
     render();
+    syncAudioPhase();
     
     if (typeof window.restoreActiveTheme === "function")
       window.restoreActiveTheme();
@@ -388,7 +437,9 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   let endTime = null;
+  let pausedRemainingMs = null;
   let timerTick = null;
+  let phaseTransition = null;
   let warningPlayed = false;
   /* Banked active time for the current session, excluding every pause, plus
      the timestamp the current run segment started (null while paused/reset).
@@ -407,20 +458,27 @@ document.addEventListener("DOMContentLoaded", function () {
       warningPlayed = true;
     }
 
-    remaining = newRemaining;
-    render();
+    if (remaining !== newRemaining) {
+      remaining = newRemaining;
+      render();
+    }
 
     if (remaining <= 0) {
       /* Two tick sources can see the end at once (this document and the mini
          player). Handling a finished session exactly once keeps the log and
          the break start from doubling up. */
       if (endTime === null) return;
+      const completedAt = endTime;
       endTime = null;
+      pausedRemainingMs = null;
 
       clearInterval(timerTick);
       timerTick = null;
       running = false;
+      startBtn.textContent = "Start";
+      startBtn.classList.remove("pause-state");
       warningPlayed = false;
+      syncAudioPhase();
 
       const duration =
         currentMode === "focus"
@@ -429,19 +487,19 @@ document.addEventListener("DOMContentLoaded", function () {
             ? modes.short / 60
             : modes.long / 60;
 
-      logSession(currentMode, duration);
+      logSession(currentMode, duration, completedAt);
       sessionElapsedMs = 0;
       segmentStart = null;
-      remaining = 0;
-      render();
 
-      setTimeout(() => {
+      phaseTransition = setTimeout(() => {
         if (currentMode === "focus") {
           if (autoStartBreak) {
             setActiveMode("short");
             playBreakStartSound();
             announceSessionEnd("short");
-            setTimeout(() => toggleTimer(), 800);
+            phaseTransition = setTimeout(() => {
+              if (!running) toggleTimer();
+            }, 800);
           } else {
             remaining = modes.focus;
             warningPlayed = false;
@@ -452,7 +510,9 @@ document.addEventListener("DOMContentLoaded", function () {
           setActiveMode("focus");
           playFocusStartSound();
           announceSessionEnd("focus");
-          setTimeout(() => toggleTimer(), 800);
+          phaseTransition = setTimeout(() => {
+            if (!running) toggleTimer();
+          }, 800);
         }
       }, 500);
     }
@@ -460,26 +520,35 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function toggleTimer() {
     if (running) {
-      
+      const now = Date.now();
+      if (now >= endTime) {
+        updateTimerDisplay();
+        return;
+      }
+
       if (timerTick) clearInterval(timerTick);
       timerTick = null;
       running = false;
-      /* Bank this run segment before freezing the clock, so pause time is
-         excluded and the session keeps its accumulated active time. */
       if (segmentStart) {
-        sessionElapsedMs += Date.now() - segmentStart;
+        sessionElapsedMs += now - segmentStart;
         segmentStart = null;
       }
-      remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+      pausedRemainingMs = endTime - now;
+      remaining = Math.ceil(pausedRemainingMs / 1000);
       render();
       startBtn.textContent = "Start";
       startBtn.classList.remove("pause-state");
+      syncAudioPhase();
     } else {
-      if (!(remaining > 0)) return;
+      if (!(remaining > 0) || isStopwatchMode()) return;
+      clearTimeout(phaseTransition);
       running = true;
       warningPlayed = false;
+      if (typeof AmbientAudio !== "undefined") AmbientAudio.unlock();
+      syncAudioPhase();
       segmentStart = Date.now();
-      endTime = Date.now() + remaining * 1000;
+      endTime = segmentStart + (pausedRemainingMs ?? remaining * 1000);
+      pausedRemainingMs = null;
       updateTimerDisplay();
       timerTick = setInterval(updateTimerDisplay, 250);
       startBtn.textContent = "Pause";
@@ -489,7 +558,9 @@ document.addEventListener("DOMContentLoaded", function () {
   window.toggleTimer = toggleTimer;
 
   document.addEventListener("visibilitychange", () => {
-    if (running && !document.hidden) updateTimerDisplay();
+    if (document.hidden) return;
+    flushPendingSessions();
+    if (running) updateTimerDisplay();
   });
 
   function resetTimer() {
@@ -497,6 +568,11 @@ document.addEventListener("DOMContentLoaded", function () {
        began, excluding time spent paused. Without this a reset silently
        discarded every unfinished minute. Zero-first after the read so a
        double-click cannot log the same span twice. */
+    if (running && Date.now() >= endTime) {
+      updateTimerDisplay();
+      return;
+    }
+    clearTimeout(phaseTransition);
     const elapsedMs =
       sessionElapsedMs +
       (running && segmentStart ? Date.now() - segmentStart : 0);
@@ -509,6 +585,7 @@ document.addEventListener("DOMContentLoaded", function () {
     running = false;
     warningPlayed = false;
     endTime = null;
+    pausedRemainingMs = null;
 
     if (currentMode === "focus") {
       remaining = modes.focus;
@@ -570,7 +647,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  function pipIsStopwatch() {
+  function isStopwatchMode() {
     return !!(
       document.body && document.body.classList.contains("sw-mode-active")
     );
@@ -600,9 +677,8 @@ document.addEventListener("DOMContentLoaded", function () {
     return modes[key] || 0;
   }
 
-  // Read the live page once so the mini player stays in sync.
   function readPipState() {
-    const stopwatch = pipIsStopwatch();
+    const stopwatch = isStopwatchMode();
     let clock = "";
     let label = "Study";
     let playing = false;
@@ -671,8 +747,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     if (!pipRefs) return;
 
-    // If the hidden tab missed the end, finish the session here before the break starts.
-    if (!pipIsStopwatch() && running && endTime && Date.now() >= endTime) {
+    if (!isStopwatchMode() && running && endTime && Date.now() >= endTime) {
       updateTimerDisplay();
     }
     const s = readPipState();
@@ -702,9 +777,8 @@ document.addEventListener("DOMContentLoaded", function () {
     if (refs.card && s.accent)
       refs.card.style.setProperty("--pip-accent", s.accent);
 
-    // Keep the PiP backdrop border in sync when the app theme changes.
     const themeKey =
-      savedTheme + "|" + (localStorage.getItem("activeCustomThemeId") || "");
+      savedTheme + "|" + (PomoraStorage.read("activeCustomThemeId") || "");
     if (themeKey !== pipThemeKey) {
       pipThemeKey = themeKey;
       const pipDoc = pipWindow.document;
@@ -733,7 +807,7 @@ document.addEventListener("DOMContentLoaded", function () {
       return custom.colors?.surface || custom.colors?.accent || "#2d2d2d";
     }
 
-    const raw = localStorage.getItem("advSettings_" + theme);
+    const raw = PomoraStorage.read("advSettings_" + theme);
     if (theme === "gradient-default") {
       const saved = safeJSONParse(raw, {});
       if (saved.start && saved.end) {
@@ -820,7 +894,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     let colors = themeColors[themeName] || themeColors["gradient-default"];
     if (themeName === "gradient-default") {
-      const raw = localStorage.getItem("advSettings_gradient-default");
+      const raw = PomoraStorage.read("advSettings_gradient-default");
       const settings = safeJSONParse(raw, {});
       const start = (settings.start || "").trim().toLowerCase();
       const end = (settings.end || "").trim().toLowerCase();
@@ -1059,8 +1133,10 @@ document.addEventListener("DOMContentLoaded", function () {
     displayDiv.className = "pip-time";
     displayDiv.id = "pip-display";
     displayDiv.setAttribute("role", "timer");
-    displayDiv.setAttribute("aria-live", "polite");
-    displayDiv.setAttribute("aria-atomic", "true");
+    displayDiv.setAttribute("aria-label", "Time remaining");
+    /* Deliberately not a live region: the digits change every second, and a
+       screen reader narrating a pomodoro is worse than no announcement at all.
+       The end of a session is announced by the notice stack. */
     displayDiv.textContent = "00:00";
     card.appendChild(displayDiv);
 
@@ -1112,7 +1188,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function wirePiPControls(refs) {
     refs.controlBtn.addEventListener("click", () => {
-      if (pipIsStopwatch()) {
+      if (isStopwatchMode()) {
         const swStart = document.getElementById("swStartBtn");
         if (swStart) swStart.click();
       } else if (typeof toggleTimer === "function") {
@@ -1122,7 +1198,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     refs.resetBtn.addEventListener("click", () => {
-      const btn = pipIsStopwatch()
+      const btn = isStopwatchMode()
         ? document.getElementById("swResetBtn")
         : resetBtn;
       if (btn && !btn.disabled) btn.click();
@@ -1144,7 +1220,6 @@ document.addEventListener("DOMContentLoaded", function () {
       try {
         pipWindow.clearInterval(pipSyncTimer);
       } catch (e) {
-        /* The window is already gone; its timers went with it. */
       }
     }
     pipSyncTimer = null;
@@ -1166,7 +1241,6 @@ document.addEventListener("DOMContentLoaded", function () {
       try {
         win.close();
       } catch (e) {
-        /* Already gone: the guard above covers the real state. */
       }
     }
   }
@@ -1261,7 +1335,6 @@ document.addEventListener("DOMContentLoaded", function () {
       try {
         pipWindow.close();
       } catch (e) {
-        /* ignore */
       }
     }
     clearPiPSync();
@@ -1283,6 +1356,7 @@ document.addEventListener("DOMContentLoaded", function () {
     minutesInput.value = minutes;
     if (currentMode === "focus") {
       remaining = minutes * 60;
+      pausedRemainingMs = null;
       render();
     }
   });
@@ -1291,6 +1365,7 @@ document.addEventListener("DOMContentLoaded", function () {
     updateModes();
     if (currentMode === "focus") {
       remaining = modes.focus;
+      pausedRemainingMs = null;
       render();
     }
   });
@@ -1299,6 +1374,7 @@ document.addEventListener("DOMContentLoaded", function () {
     updateModes();
     if (currentMode === "short") {
       remaining = modes.short;
+      pausedRemainingMs = null;
       render();
     }
   });
@@ -1307,6 +1383,7 @@ document.addEventListener("DOMContentLoaded", function () {
     updateModes();
     if (currentMode === "long") {
       remaining = modes.long;
+      pausedRemainingMs = null;
       render();
     }
   });
@@ -1323,6 +1400,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   changeSliders();
   loadSavedModes();
+  remaining = modes.focus;
   render();
 
   const THEME_CFG = {
@@ -1354,7 +1432,7 @@ document.addEventListener("DOMContentLoaded", function () {
         : null;
     if (id) return id;
     try {
-      const stored = localStorage.getItem("customThemeActiveId");
+      const stored = PomoraStorage.read("customThemeActiveId");
       return stored && ThemeEngine.get(stored) ? stored : null;
     } catch (e) {
       return null;
@@ -1405,28 +1483,224 @@ document.addEventListener("DOMContentLoaded", function () {
   const waveContainer = document.getElementById("waveContainer");
   const oceanContainer = document.getElementById("oceanContainer");
 
-  let savedTheme =
-    normalizeTheme(localStorage.getItem("timerTheme")) || "gradient-default";
+  const storedTheme = PomoraStorage.read("timerTheme");
+  let savedTheme = normalizeTheme(storedTheme) || "gradient-default";
   if (!THEME_CFG[savedTheme]) {
     savedTheme = "gradient-default";
   }
-  if (localStorage.getItem("timerTheme") !== savedTheme) {
-    localStorage.setItem("timerTheme", savedTheme);
+  if (storedTheme && storedTheme !== savedTheme) {
+    try {
+      localStorage.setItem("timerTheme", savedTheme);
+    } catch {}
   }
   let animationEnabled =
-    localStorage.getItem("timerAnimationEnabled") !== "false";
+    PomoraStorage.read("timerAnimationEnabled") !== "false";
   let currentAnimation = null;
-  let pipAlwaysOnTop = localStorage.getItem("pipAlwaysOnTop") === "true";
+  let pipAlwaysOnTop = PomoraStorage.read("pipAlwaysOnTop") === "true";
 
-  let timerSoundEnabled = localStorage.getItem("timerSoundEnabled") !== "false";
-  let breakSoundEnabled = localStorage.getItem("breakSoundEnabled") !== "false";
-  let statisticsEnabled = localStorage.getItem("statisticsEnabled") !== "false";
+  let timerSoundEnabled = PomoraStorage.read("timerSoundEnabled") !== "false";
+  let breakSoundEnabled = PomoraStorage.read("breakSoundEnabled") !== "false";
+  let statisticsEnabled = PomoraStorage.read("statisticsEnabled") !== "false";
 
   const PATCH_NOTES = [
     {
+      version: "2.1",
+      date: "2026-11-15",
+      newest: true,
+      groupChanges: true,
+      title: "Study tools, planner calendar & keyboard shortcuts",
+      summary:
+        "Manage study tasks and goals beside the timer, plan events in the Planner and use keyboard shortcuts.",
+      changes: [
+        {
+          kind: "improved",
+          text: "Pomora no longer loads Google Analytics. Find Privacy in Expanded Settings. Shared theme links ask before saving a copy or loading its background.",
+        },
+        {
+          kind: "fixed",
+          text: "CSV exports protect spreadsheet text, and exported calendar records keep their identifiers intact.",
+        },
+        {
+          kind: "fixed",
+          text: "Session Log and Add session keep keyboard focus inside. Notes can be moved or resized with buttons, and custom background videos respect reduced motion.",
+        },
+        {
+          kind: "fixed",
+          text: "Study tools stays below the clock on phones, even with reduced motion. You can reopen the folded tray, and notifications leave Planner and Settings reachable.",
+        },
+        {
+          kind: "fixed",
+          text: "The Theme Builder, theme libraries and Study Analytics keep keyboard focus inside and return it on close.",
+        },
+        {
+          kind: "fixed",
+          text: "Planner catches task changes from another tab before saving over them, and checks due dates before saving.",
+        },
+        {
+          kind: "fixed",
+          text: "The Pomodoro stays idle when you switch to the stopwatch during a break transition. Study totals handle custom subject names consistently.",
+        },
+        {
+          kind: "improved",
+          text: "The current-task picker is easier to read, the Planner gives your first task more room, and Study tools settings show shortcuts beside their actions.",
+        },
+        {
+          kind: "fixed",
+          text: "Planner filters and theme dialogs keep keyboard focus where it belongs. A theme share link stays available if copying fails.",
+        },
+        {
+          kind: "new",
+          text: "Open Today in Study tools to see deadlines, calendar events, your exam and study progress. Save notes by subject or link them to a task from Notes.",
+        },
+        {
+          kind: "fixed",
+          text: "Starting a task from Tasks or Today uses the clock you’re viewing, including the stopwatch.",
+        },
+        {
+          kind: "fixed",
+          text: "Reset all settings clears older theme selections and keeps your saved themes and study content.",
+        },
+        {
+          kind: "fixed",
+          text: "The Planner’s Active filter includes older tasks that were saved without a status.",
+        },
+        {
+          kind: "improved",
+          text: "Task deadlines appear in the Planner calendar. Link your exam countdown to a local event or create an event from the countdown.",
+        },
+        {
+          kind: "new",
+          text: "Download or restore a workspace backup from Expanded Settings. It includes tasks, study history, notes, calendars, goals, preferences and uploaded media.",
+        },
+        {
+          kind: "new",
+          text: "Added Study tools. Link focus sessions to tasks, set an exam countdown and weekly subject targets, log past sessions, play ambient audio and take notes.",
+        },
+        {
+          kind: "new",
+          text: "Added a calendar to the Planner. Manage local events and download .ics copies.",
+        },
+        {
+          kind: "improved",
+          text: "Connect to Google Calendar with read and edit access together to view, create, edit and delete events on writable calendars. A same-tab reload keeps the connection. The calendar refreshes when you open it or return to the tab.",
+        },
+        {
+          kind: "new",
+          text: "Connect Outlook Calendar the same way: connect with read and edit access to view, create, edit, delete or move events on writable Outlook calendars.",
+        },
+        {
+          kind: "new",
+          text: "Import a calendar file (.ics) into the Planner calendar. A preview shows what will be imported and what will be skipped, and why.",
+        },
+        {
+          kind: "new",
+          text: "Added keyboard shortcuts for the timer, focus mode, Notes and Study tools.",
+        },
+        {
+          kind: "improved",
+          text: "Change keyboard shortcuts from Study tools in Expanded Settings. Your choices carry over in workspace backups.",
+        },
+        {
+          kind: "improved",
+          text: "The Planner has clearer task rows with subject and estimate badges.",
+        },
+        {
+          kind: "improved",
+          text: "The calendar supports keyboard navigation, and dialogs return focus when closed.",
+        },
+        {
+          kind: "fixed",
+          text: "Tasks become overdue the day after their due date, using your local calendar.",
+        },
+        {
+          kind: "fixed",
+          text: "Expanded Settings fits phones and small tablets, with keyboard focus kept inside while it is open.",
+        },
+        {
+          kind: "fixed",
+          text: "Pomodoro pause and resume keep fractional seconds, and your saved focus duration is restored on reload.",
+        },
+        {
+          kind: "fixed",
+          text: "Pomora reports failed saves and keeps task, event, goal and notes drafts available to retry.",
+        },
+        {
+          kind: "fixed",
+          text: "The month grid stays put during edits, and the update notice no longer takes focus on startup.",
+        },
+        {
+          kind: "improved",
+          text: "Month view is the default calendar layout. Choose Month view or Upcoming events in Expanded Settings under General, with Month view listed first.",
+        },
+        {
+          kind: "improved",
+          text: "Tasks and Calendar share a consistent modal size, title position and placement for Add task and Add event.",
+        },
+        {
+          kind: "improved",
+          text: "The task editor keeps category chips visible and lets you type a custom subject directly in the Subject control by choosing Other.",
+        },
+        {
+          kind: "improved",
+          text: "Refined the Study tools Tasks, Plan and Sound views with clearer controls and more consistent surface colors.",
+        },
+        {
+          kind: "improved",
+          text: "Improved small-screen layouts and touch targets in settings, notes and the task editor.",
+        },
+        {
+          kind: "fixed",
+          text: "Add task, Save changes, Study tools actions, progress bars and statistics charts now use the site's current accent instead of the old pale lavender fills.",
+        },
+        {
+          kind: "new",
+          text: "Added Blossom Storm to the Theme Library, with gusts of petals and blossoms sweeping across the background.",
+        },
+        {
+          kind: "new",
+          text: "Added Cloud Sea to the Theme Library, with slow-moving cloud banks beneath a clear dawn sky.",
+        },
+        {
+          kind: "new",
+          text: "Added Light Tunnel to the Theme Library, with illuminated rings that drift through a dark tunnel.",
+        },
+        {
+          kind: "new",
+          text: "Rebuilt Black Hole, Eclipse, Star Orbit, Sand Dunes and Ink in Water and added them to the Theme Library.",
+        },
+        {
+          kind: "new",
+          text: "Added three original animated themes: Glasshouse, Silk Current and Circuit Garden.",
+        },
+        {
+          kind: "improved",
+          text: "The Calendars menu is compact, with one privacy link in its footer and a smaller import section.",
+        },
+        {
+          kind: "improved",
+          text: "When Google or Outlook editing is connected, adding an event selects your primary linked calendar by default. Choose Local (Pomora) to keep it on this device only.",
+        },
+        {
+          kind: "improved",
+          text: "Move to Pomora now works for eligible single-day Google events and warns about details it cannot keep, matching Outlook. Choose Copy to Pomora to keep the original.",
+        },
+        {
+          kind: "improved",
+          text: "Every keyboard shortcut, including Notes and the Study tools tray, now has its own switch in Study tools settings and carries over in workspace backups.",
+        },
+        {
+          kind: "improved",
+          text: "Calendar event actions are grouped by purpose: everyday actions first, Download .ics beside its note, and Delete last.",
+        },
+        {
+          kind: "improved",
+          text: "Rewrote the Privacy page in plainer language with clearer sections and more room to read, including Outlook Calendar and the site's hosting.",
+        },
+      ],
+    },
+    {
       version: "2.0.1",
       date: "2026-10-28",
-      newest: true,
       title: "Bug fix update: canvas sizing & session logging",
       changes: [
         {
@@ -1671,7 +1945,7 @@ document.addEventListener("DOMContentLoaded", function () {
     return chip;
   }
 
-  const UPDATE_NOTIFICATION_VERSION = "2026-10-28";
+  const UPDATE_NOTIFICATION_VERSION = "2026-11-15";
   const UPDATE_NOTIFICATION_KEY = "timerUpdateNoticeVersion";
   const VISITED_KEY = "timerHasVisited";
 
@@ -1695,43 +1969,113 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function isReturningUser() {
-    if (localStorage.getItem(VISITED_KEY) === "true") return true;
+    if (PomoraStorage.read(VISITED_KEY) === "true") return true;
     return [
       "timerTheme",
       "timerAnimationEnabled",
       "timerSoundEnabled",
       "statisticsEnabled",
-    ].some((key) => localStorage.getItem(key) !== null);
+    ].some((key) => PomoraStorage.read(key) !== null);
+  }
+
+  /* The notice is modal, but it opens by itself: make the page inert so Tab
+     can only reach the notice, without moving focus there on load. Closing it
+     restores exactly the nodes this function made inert, never an overlay
+     that syncOverlayA11y already owns. */
+  let updateNoticeInert = [];
+
+  function setUpdateNoticeInert(isOpen) {
+    if (!isOpen) {
+      updateNoticeInert.forEach((node) => {
+        node.inert = false;
+      });
+      updateNoticeInert = [];
+      return;
+    }
+    if (updateNoticeInert.length) return;
+    const targets = [
+      ...Array.from(document.body.children),
+      ...(timerContainer ? Array.from(timerContainer.children) : []),
+    ];
+    targets.forEach((node) => {
+      if (!(node instanceof HTMLElement)) return;
+      if (
+        node === timerContainer ||
+        node === updateNoticePopup ||
+        node.id === "updateNoticeAnnouncer" ||
+        node.id === "noticeStack" ||
+        node.contains(updateNoticePopup) ||
+        node.matches("dialog[open]") ||
+        node.inert
+      ) {
+        return;
+      }
+      node.inert = true;
+      updateNoticeInert.push(node);
+    });
   }
 
   function openUpdateNoticePopup() {
     if (!updateNoticePopup) return;
     updateNoticePopup.classList.add("open");
     refreshBodyOverflow();
+    /* The notice opens on its own at boot, so it must not pull focus from the
+       page. A polite live region gives it a voice without moving the caret. */
+    const announcer = document.getElementById("updateNoticeAnnouncer");
+    if (announcer) {
+      const title = document.getElementById("updateNoticeTitle");
+      const summary = document.getElementById("updateNoticeSummary");
+      announcer.textContent = "";
+      window.requestAnimationFrame(() => {
+        if (!updateNoticePopup.classList.contains("open")) return;
+        setUpdateNoticeInert(true);
+        announcer.textContent = `Update available: ${title ? title.textContent.trim() : "new release"}. ${summary ? summary.textContent.trim() : "View release notes for details."}`;
+      });
+    }
   }
 
   function closeUpdateNoticePopup() {
     if (!updateNoticePopup) return;
     updateNoticePopup.classList.remove("open");
+    setUpdateNoticeInert(false);
+    const announcer = document.getElementById("updateNoticeAnnouncer");
+    if (announcer) announcer.textContent = "";
     refreshBodyOverflow();
+  }
+
+  function releaseSummary(release) {
+    if (!release) return "";
+    if (release.summary) return String(release.summary).trim();
+    const items = (release.changes || [])
+      .slice(0, 2)
+      .map((change) =>
+        String(change.text || "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .replace(/[.!?]+$/, ""),
+      )
+      .filter(Boolean);
+    if (!items.length) return "Bug fixes and refinements.";
+    const text = `${items.join("; ")}.`;
+    return text.length > 240 ? `${text.slice(0, 237).trimEnd()}…` : text;
   }
 
   function initUpdateNotice() {
     fillUpdateNotice();
     const currentVersion = UPDATE_NOTIFICATION_VERSION;
-    const seenVersion = localStorage.getItem(UPDATE_NOTIFICATION_KEY);
+    const seenVersion = PomoraStorage.read(UPDATE_NOTIFICATION_KEY);
     const returning = isReturningUser();
 
     if (!returning) {
-      localStorage.setItem(VISITED_KEY, "true");
-      localStorage.setItem(UPDATE_NOTIFICATION_KEY, currentVersion);
+      try { localStorage.setItem(VISITED_KEY, "true"); } catch {}
+      try { localStorage.setItem(UPDATE_NOTIFICATION_KEY, currentVersion); } catch {}
       return;
     }
 
     if (seenVersion !== currentVersion) {
       openUpdateNoticePopup();
-      localStorage.setItem(VISITED_KEY, "true");
-      localStorage.setItem(UPDATE_NOTIFICATION_KEY, currentVersion);
+      try { localStorage.setItem(VISITED_KEY, "true"); } catch {}
+      try { localStorage.setItem(UPDATE_NOTIFICATION_KEY, currentVersion); } catch {}
     }
   }
 
@@ -1831,26 +2175,45 @@ document.addEventListener("DOMContentLoaded", function () {
       release.appendChild(meta);
 
       release.appendChild(
+        /* `h3`, not `h4`: the list sits under `h2 What's new`, and a level
+           skipped there leaves a screen reader with no outline to walk. */
         createSafeElement(
-          "h4",
+          "h3",
           { class: "patch-notes-release-title" },
           sanitizeInput(note.title),
         ),
       );
 
-      const list = createSafeElement("ul", { class: "patch-notes-changes" });
-      (note.changes || []).forEach((change) => {
-        const item = createSafeElement("li", { class: "patch-notes-change" });
-        item.appendChild(kindChip(change.kind));
-        // The leading space is for assistive tech: the chip and the text are
-        // adjacent inline boxes, so without it the label runs into the prose
-        // ("NewTheme Builder"). Collapsed visually at the start of the cell.
-        item.appendChild(
-          createSafeElement("span", {}, " " + sanitizeInput(change.text)),
-        );
-        list.appendChild(item);
-      });
-      release.appendChild(list);
+      const changes = note.changes || [];
+      const groups = note.groupChanges ? releaseKinds(note) : [null];
+      for (const kind of groups) {
+        if (kind) {
+          const heading = createSafeElement("h4", {
+            class: "patch-notes-group-title",
+          });
+          heading.appendChild(kindChip(kind));
+          release.appendChild(heading);
+        }
+
+        const list = createSafeElement("ul", {
+          class: kind
+            ? "patch-notes-changes patch-notes-group-changes"
+            : "patch-notes-changes",
+        });
+        const entries = kind
+          ? changes.filter((change) => change.kind === kind)
+          : changes;
+        for (const change of entries) {
+          const item = createSafeElement("li", { class: "patch-notes-change" });
+          if (!kind) item.appendChild(kindChip(change.kind));
+          const text = sanitizeInput(change.text);
+          item.appendChild(
+            createSafeElement("span", {}, kind ? text : " " + text),
+          );
+          list.appendChild(item);
+        }
+        release.appendChild(list);
+      }
       timeline.appendChild(release);
     });
 
@@ -1881,10 +2244,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (titleEl) titleEl.textContent = sanitizeInput(release.title);
 
     const summaryEl = document.getElementById("updateNoticeSummary");
-    if (summaryEl) {
-      summaryEl.textContent =
-        "There has been an update since your last visit. Here is what changed.";
-    }
+    if (summaryEl) summaryEl.textContent = releaseSummary(release);
 
     const chips = document.getElementById("updateNoticeChips");
     if (chips) {
@@ -2058,41 +2418,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const theme = normalizeTheme(btn.dataset.theme);
         if (!theme) return;
 
-        if (typeof ThemeEngine !== "undefined") {
-          ThemeEngine.deactivate({ restorePreset: false });
-          ThemeEngine._rebuildCustomList();
-        }
-
-        if (timerContainer) {
-          const oldClasses = Array.from(timerContainer.classList).filter((c) =>
-            c.startsWith("theme-"),
-          );
-          timerContainer.classList.remove(...oldClasses);
-          timerContainer.classList.add("theme-" + theme);
-        }
-        if (document.body) {
-          const oldBodyClasses = Array.from(document.body.classList).filter(
-            (c) => c.startsWith("theme-"),
-          );
-          document.body.classList.remove(...oldBodyClasses);
-          document.body.classList.add("theme-" + theme);
-        }
-
-        themeOptions.forEach((o) => o.classList.remove("active"));
-        btn.classList.add("active");
-        syncQsThemeEditState(); 
-
-        savedTheme = theme;
-        localStorage.setItem("timerTheme", theme);
-
-        if (
-          typeof window !== "undefined" &&
-          typeof window.reapplyBuiltInTheme === "function"
-        ) {
-          window.reapplyBuiltInTheme(theme, { userPick: true });
-        } else {
-          applyTheme(theme);
-        }
+        window.reapplyBuiltInTheme(theme, { userPick: true });
       });
     });
   }
@@ -2108,7 +2434,6 @@ document.addEventListener("DOMContentLoaded", function () {
     if (pipAlwaysOnTopToggle) {
       pipAlwaysOnTopToggle.checked = pipAlwaysOnTop;
     }
-    localStorage.setItem("pipAlwaysOnTop", pipAlwaysOnTop ? "true" : "false");
     /* The old focus() loop lived here. It never made a popup on top; it just
        stole the keyboard every 1.2s. Document PiP is always-on-top already,
        so the setting only pins the buttons now. */
@@ -2122,7 +2447,8 @@ document.addEventListener("DOMContentLoaded", function () {
     );
     if (pipAlwaysOnTopToggle) {
       pipAlwaysOnTopToggle.addEventListener("change", () => {
-        pipAlwaysOnTop = pipAlwaysOnTopToggle.checked;
+        if (PomoraStorage.writePreference("pipAlwaysOnTop", pipAlwaysOnTopToggle.checked))
+          pipAlwaysOnTop = pipAlwaysOnTopToggle.checked;
         updatePipAlwaysOnTopButton();
       });
     }
@@ -2146,19 +2472,26 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
   if (advBackdrop) advBackdrop.addEventListener("click", closeAdvModal);
-  if (advSaveBtn) advSaveBtn.addEventListener("click", saveAdvSettings);
+  if (advSaveBtn) advSaveBtn.addEventListener("click", () => {
+    try {
+      saveAdvSettings();
+      closeAdvModal();
+    } catch {
+      reportStorageError("Settings could not be saved. Check that browser storage is available.");
+    }
+  });
 
   if (tlAutoDetectToggle) {
 
     const _persist = (on) => {
       try {
-        localStorage.setItem("tlAutoDetectColors", on ? "1" : "0");
+        PomoraStorage.writePreference("tlAutoDetectColors", on ? "1" : "0");
       } catch (e) {
         }
     };
     const _tlIsOn = () => {
       try {
-        return localStorage.getItem("tlAutoDetectColors") !== "0";
+        return PomoraStorage.read("tlAutoDetectColors") !== "0";
       } catch (e) {
         return true;
       }
@@ -2257,7 +2590,24 @@ document.addEventListener("DOMContentLoaded", function () {
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      closeTopmostModal();
+      if (!e.repeat) closeTopmostModal();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const id = topmostOverlayId();
+    if (!id || !MODAL_FOCUS_TRAPS.has(id)) return;
+    const modal = document.getElementById(id);
+    if (!modal || !modal.contains(document.activeElement)) return;
+    const items = overlayFocusables(modal);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
     }
   });
 
@@ -2272,10 +2622,12 @@ document.addEventListener("DOMContentLoaded", function () {
     "advancedSettingsModal",
     "statisticsModal",
     "sessionLogModal",
+    "manualSessionModal",
     "themeModal",
     "themeEditorModal",
     "tlModal",
     "teSceneLibModal",
+    "taskLinkMenu",
   ];
 
   const overlayReturnFocus = new Map();
@@ -2330,14 +2682,49 @@ document.addEventListener("DOMContentLoaded", function () {
       el.classList.remove("open");
       el.setAttribute("aria-hidden", "true");
     },
+    manualSessionModal: (el) => {
+      el.classList.remove("open");
+      el.setAttribute("aria-hidden", "true");
+    },
     statisticsModal: (el) => el.classList.remove("open"),
     themeModal: (el) => el.classList.remove("open"),
+    /* Escape has to drop `aria-expanded` too, and the closer is the only
+       Escape path this menu has. */
+    taskLinkMenu: () => closeTaskLinkMenu(),
   };
 
   function firstOverlayControl(el) {
     return el.querySelector(
       'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
     );
+  }
+
+  const NO_AUTO_FOCUS = new Set(["updateNoticePopup"]);
+
+  /* Dialogs whose Tab loop is closed while they are open. The update notice is
+     included: once focus enters it, it cannot wander into the page behind. */
+  const MODAL_FOCUS_TRAPS = new Set([
+    "plannerModal",
+    "taskPopup",
+    "advancedSettingsModal",
+    "statisticsModal",
+    "sessionLogModal",
+    "manualSessionModal",
+    "themeEditorModal",
+    "tlModal",
+    "teSceneLibModal",
+    "patchNotesPopup",
+    "updateNoticePopup",
+  ]);
+
+  function overlayFocusables(el) {
+    return Array.from(
+      el.querySelectorAll(
+        'button, summary, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((node) => !node.disabled && node.tabIndex >= 0 &&
+      !node.closest("[inert]") && node.getClientRects().length &&
+      getComputedStyle(node).visibility === "visible");
   }
 
   function syncOverlayA11y() {
@@ -2355,15 +2742,17 @@ document.addEventListener("DOMContentLoaded", function () {
             id,
             previous && previous !== document.body ? previous : null,
           );
-          /* A dialog that opens without focus is a dead end for the keyboard:
-             tabbing continues on the page behind it. Widgets that focus their
-             own field (the task form) are already inside, so they are left
-             alone. */
-          if (!el.contains(document.activeElement)) {
+          if (
+            !NO_AUTO_FOCUS.has(id) &&
+            !el.contains(document.activeElement)
+          ) {
             requestAnimationFrame(() => {
               if (!el.classList.contains("open")) return;
               if (el.contains(document.activeElement)) return;
-              const first = firstOverlayControl(el);
+              const preferred = el.dataset.initialFocus
+                ? el.querySelector(el.dataset.initialFocus)
+                : null;
+              const first = preferred || firstOverlayControl(el);
               if (first) first.focus({ preventScroll: true });
             });
           }
@@ -2376,8 +2765,15 @@ document.addEventListener("DOMContentLoaded", function () {
       if (overlayReturnFocus.has(id)) {
         const previous = overlayReturnFocus.get(id);
         overlayReturnFocus.delete(id);
-        if (previous && document.contains(previous) && !previous.closest("[inert]"))
+        if ((id === "advancedSettingsModal" || id === "statisticsModal") &&
+            (!previous || previous.closest("#themeModal:not(.open)") ||
+             !document.contains(previous) || previous.closest("[inert]"))) {
+          settingsBtn?.focus({ preventScroll: true });
+        } else if (previous && document.contains(previous) && !previous.closest("[inert]")) {
           previous.focus({ preventScroll: true });
+        } else if (id === "manualSessionModal") {
+          document.querySelector("#sessionLogModal.open #sessionLogAddBtn")?.focus({ preventScroll: true });
+        }
       }
     });
   }
@@ -2418,6 +2814,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
     showThemeSettingsSection(savedTheme);
     loadAdvValues();
+    if (typeof FocusMode !== "undefined") FocusMode.refreshControls();
+    if (typeof StudyPanel !== "undefined") StudyPanel.refreshControls();
+    if (typeof AmbientAudio !== "undefined") paintAudio(AmbientAudio.state());
 
     if (typeof ThemeEngine !== "undefined") ThemeEngine._rebuildCustomList();
 
@@ -2432,25 +2831,9 @@ document.addEventListener("DOMContentLoaded", function () {
         const newTheme = normalizeTheme(btn.dataset.theme);
         if (!newTheme) return;
 
-        if (typeof ThemeEngine !== "undefined") {
-          ThemeEngine.deactivate({ restorePreset: false });
-          ThemeEngine._rebuildCustomList();
-        }
-
-        savedTheme = newTheme;
-        localStorage.setItem("timerTheme", newTheme);
-        advModal
-          .querySelectorAll(".theme-option")
-          .forEach((o) => o.classList.remove("active"));
-        btn.classList.add("active");
+        if (!window.reapplyBuiltInTheme(newTheme, { userPick: true })) return;
         showThemeSettingsSection(newTheme);
         loadAdvValues();
-        if (
-          typeof window !== "undefined" &&
-          typeof window.reapplyBuiltInTheme === "function"
-        ) {
-          window.reapplyBuiltInTheme(newTheme, { userPick: true });
-        }
       });
     });
 
@@ -2474,7 +2857,7 @@ document.addEventListener("DOMContentLoaded", function () {
     syncQuickStatsRange();
     if (keepSceneColorsToggle)
       keepSceneColorsToggle.checked =
-        localStorage.getItem("pomoraKeepSceneColors") === "1";
+        PomoraStorage.read("pomoraKeepSceneColors") === "1";
     if (typeof window.__syncTlAutoDetectToggle === "function")
       window.__syncTlAutoDetectToggle();
 
@@ -2485,9 +2868,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function getAdvRaw(theme) {
     return (
-      localStorage.getItem("advSettings_" + theme) ||
-      localStorage.getItem("advSettings_gradient-ocean") ||
-      localStorage.getItem("advSettings_gradient-deep-ocean")
+      PomoraStorage.read("advSettings_" + theme) ||
+      PomoraStorage.read("advSettings_gradient-ocean") ||
+      PomoraStorage.read("advSettings_gradient-deep-ocean")
     );
   }
 
@@ -2495,10 +2878,11 @@ document.addEventListener("DOMContentLoaded", function () {
     if (!advModal) return;
     advModal.classList.remove("open");
     document.body.style.overflow = "";
+    if (typeof FocusMode !== "undefined") FocusMode.cancelRecording();
   }
 
   function loadAdvValues() {
-    const raw = localStorage.getItem("advSettings_" + savedTheme);
+    const raw = PomoraStorage.read("advSettings_" + savedTheme);
     if (!raw) return;
     const s = safeJSONParse(raw, {});
 
@@ -2552,13 +2936,17 @@ document.addEventListener("DOMContentLoaded", function () {
       customFocusInput.value = fsFocus.value;
       customShortInput.value = fsShort.value;
       customLongInput.value = fsLong.value;
-      updateModes();
+      updateModes({ strict: true });
+      if (!running && pausedRemainingMs === null && remaining > 0) {
+        remaining = modes[currentMode];
+        render();
+      }
     }
 
     const asbToggle = document.getElementById("autoStartBreakToggle");
     if (asbToggle) {
+      localStorage.setItem("autoStartBreak", asbToggle.checked);
       autoStartBreak = asbToggle.checked;
-      localStorage.setItem("autoStartBreak", autoStartBreak);
     }
 
     const activeScene =
@@ -2593,18 +2981,8 @@ document.addEventListener("DOMContentLoaded", function () {
         document.getElementById("waveLowQualityToggle").checked
       );
       s.anim = document.getElementById("defaultAnimationToggle").checked;
-      if (builtinOwns) {
-        applyCustomGradient(s.start, s.end);
-        animationEnabled = s.anim;
-        localStorage.setItem("timerAnimationEnabled", s.anim);
-        if (!s.anim) stopAnimation();
-        else startAnimation("gradient-default");
-      }
     } else if (savedTheme === "gradient-forest") {
       s.anim = document.getElementById("forestAnimationToggle").checked;
-      const leaves = document.getElementById("leaves");
-      if (leaves && builtinOwns)
-        leaves.style.display = s.anim ? "block" : "none";
     } else if (
       savedTheme === "gradient-deep-ocean" ||
       savedTheme === "gradient-ocean"
@@ -2619,6 +2997,8 @@ document.addEventListener("DOMContentLoaded", function () {
     if (Object.keys(s).length) {
       localStorage.setItem("advSettings_" + savedTheme, JSON.stringify(s));
     }
+    if (builtinOwns && savedTheme === "gradient-default")
+      localStorage.setItem("timerAnimationEnabled", s.anim);
 
     if (!builtinOwns && activeScene && activeScene.sceneId) {
       
@@ -2658,16 +3038,18 @@ document.addEventListener("DOMContentLoaded", function () {
     );
 
     if (timerSoundToggle) {
+      localStorage.setItem("timerSoundEnabled", timerSoundToggle.checked);
       timerSoundEnabled = timerSoundToggle.checked;
-      localStorage.setItem("timerSoundEnabled", timerSoundEnabled);
     }
     if (breakSoundToggle) {
+      localStorage.setItem("breakSoundEnabled", breakSoundToggle.checked);
       breakSoundEnabled = breakSoundToggle.checked;
-      localStorage.setItem("breakSoundEnabled", breakSoundEnabled);
     }
     if (statisticsToggle) {
+      localStorage.setItem("statisticsEnabled", statisticsToggle.checked);
       statisticsEnabled = statisticsToggle.checked;
-      localStorage.setItem("statisticsEnabled", statisticsEnabled);
+      syncManualSessionEntryPoints();
+      refreshStudyPanel();
     }
     if (keepSceneColorsToggle)
       localStorage.setItem(
@@ -2675,7 +3057,6 @@ document.addEventListener("DOMContentLoaded", function () {
         keepSceneColorsToggle.checked ? "1" : "0",
       );
 
-    closeAdvModal();
   }
 
   ["oceanSpeed", "oceanTireSize", "oceanJellyfishSize"].forEach((id) => {
@@ -2712,11 +3093,11 @@ document.addEventListener("DOMContentLoaded", function () {
   const waveAccentEl = document.getElementById("waveAccentColor");
   if (waveAccentEl) {
     const applyWaveAccent = debounce(() => {
-      const raw = localStorage.getItem("advSettings_gradient-default");
+      const raw = PomoraStorage.read("advSettings_gradient-default");
       const s = safeJSONParse(raw, {});
       
       s.waveAccent = s.waveCustomEnabled === false ? null : waveAccentEl.value;
-      localStorage.setItem("advSettings_gradient-default", JSON.stringify(s));
+      PomoraStorage.writePreference("advSettings_gradient-default", JSON.stringify(s));
       if (currentAnimation === "wave") {
         stopAnimation();
         startAnimation("gradient-default");
@@ -2741,11 +3122,11 @@ document.addEventListener("DOMContentLoaded", function () {
   const waveCustomToggle = document.getElementById("waveCustomToggle");
   if (waveCustomToggle)
     waveCustomToggle.addEventListener("change", () => {
-      const raw = localStorage.getItem("advSettings_gradient-default");
+      const raw = PomoraStorage.read("advSettings_gradient-default");
       const s = safeJSONParse(raw, {});
       s.waveCustomEnabled = !!waveCustomToggle.checked;
       if (!s.waveCustomEnabled) s.waveAccent = null;
-      localStorage.setItem("advSettings_gradient-default", JSON.stringify(s));
+      PomoraStorage.writePreference("advSettings_gradient-default", JSON.stringify(s));
       updateWaveAccentControls();
       if (currentAnimation === "wave") {
         stopAnimation();
@@ -2760,11 +3141,11 @@ document.addEventListener("DOMContentLoaded", function () {
       const el = document.getElementById("waveAccentColor");
       if (el) el.value = defaultColor;
       syncColorPickerCards();
-      const raw = localStorage.getItem("advSettings_gradient-default");
+      const raw = PomoraStorage.read("advSettings_gradient-default");
       const s = safeJSONParse(raw, {});
       s.waveAccent = defaultColor;
       s.waveCustomEnabled = true;
-      localStorage.setItem("advSettings_gradient-default", JSON.stringify(s));
+      PomoraStorage.writePreference("advSettings_gradient-default", JSON.stringify(s));
       if (currentAnimation === "wave") {
         stopAnimation();
         startAnimation("gradient-default");
@@ -2776,10 +3157,10 @@ document.addEventListener("DOMContentLoaded", function () {
   const waveLowQualityToggle = document.getElementById("waveLowQualityToggle");
   if (waveLowQualityToggle)
     waveLowQualityToggle.addEventListener("change", () => {
-      const raw = localStorage.getItem("advSettings_gradient-default");
+      const raw = PomoraStorage.read("advSettings_gradient-default");
       const s = safeJSONParse(raw, {});
       s.waveLowQuality = !!waveLowQualityToggle.checked;
-      localStorage.setItem("advSettings_gradient-default", JSON.stringify(s));
+      PomoraStorage.writePreference("advSettings_gradient-default", JSON.stringify(s));
       if (currentAnimation === "wave") {
         stopAnimation();
         startAnimation("gradient-default");
@@ -2866,7 +3247,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function getWaveColorsForTheme(theme) {
     if (theme === "gradient-default") {
-      const raw = localStorage.getItem("advSettings_gradient-default");
+      const raw = PomoraStorage.read("advSettings_gradient-default");
       const saved = safeJSONParse(raw, {});
       const start = saved.start || "#6366f1";
       const end = saved.end || "#ec4899";
@@ -2932,7 +3313,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (!wc) return;
 
     if (theme === "gradient-default") {
-      const raw = localStorage.getItem("advSettings_gradient-default");
+      const raw = PomoraStorage.read("advSettings_gradient-default");
       const saved = safeJSONParse(raw, {});
       const start = saved.start || "#6366f1";
       const end = saved.end || "#ec4899";
@@ -2967,7 +3348,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (oceanContainer) oceanContainer.style.display = "none";
 
     if (theme === "gradient-default") {
-      const raw = localStorage.getItem("advSettings_gradient-default");
+      const raw = PomoraStorage.read("advSettings_gradient-default");
       const s = safeJSONParse(raw, {});
       animationEnabled = s.anim !== false;
 
@@ -3003,7 +3384,7 @@ document.addEventListener("DOMContentLoaded", function () {
   function startAnimation(theme) {
     stopAnimation();
     if (theme === "gradient-forest") {
-      const raw = localStorage.getItem("advSettings_gradient-forest");
+      const raw = PomoraStorage.read("advSettings_gradient-forest");
       const saved = safeJSONParse(raw, {});
       const anim = saved.anim !== false;
       if (anim) {
@@ -3070,7 +3451,7 @@ document.addEventListener("DOMContentLoaded", function () {
     let w, h;
     let lastFrameTime = 0;
     
-    const raw = localStorage.getItem("advSettings_gradient-default");
+    const raw = PomoraStorage.read("advSettings_gradient-default");
     const advSaved = safeJSONParse(raw, {});
     const lowQuality = !!advSaved.waveLowQuality;
     const targetFPS = lowQuality ? 16 : 24;
@@ -3144,7 +3525,7 @@ document.addEventListener("DOMContentLoaded", function () {
         },
       ];
 
-      const theme = localStorage.getItem("timerTheme") || "gradient-default";
+      const theme = PomoraStorage.read("timerTheme") || "gradient-default";
       const [color0, color1, color2] = getWaveColorsForTheme(theme);
 
       for (const config of waveConfigs) {
@@ -3518,21 +3899,14 @@ document.addEventListener("DOMContentLoaded", function () {
     const normalized = normalizeTheme(
       themeName || savedTheme || "gradient-default",
     );
-    savedTheme = normalized;
-    localStorage.setItem("timerTheme", normalized);
-
+    if (opts?.userPick && !PomoraStorage.writePreference("timerTheme", normalized))
+      return false;
     if (typeof ThemeEngine !== "undefined") {
-
-      if (
-        opts &&
-        opts.userPick &&
-        typeof ThemeEngine.getNativeSceneState === "function" &&
-        ThemeEngine.getNativeSceneState()
-      ) {
-        ThemeEngine.deactivateNativeScene();
-      }
-      ThemeEngine.deactivate({ restorePreset: false });
+      if (opts?.userPick && ThemeEngine.getNativeSceneState() &&
+          ThemeEngine.deactivateNativeScene() === false) return false;
+      if (!ThemeEngine.deactivate({ restorePreset: false })) return false;
     }
+    savedTheme = normalized;
 
     if (timerContainer) {
       const oldClasses = Array.from(timerContainer.classList).filter((c) =>
@@ -3557,6 +3931,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     updateLogoTheme(normalized);
     applyTheme(normalized);
+    return true;
   };
 
   window.restoreActiveTheme = function () {
@@ -3589,7 +3964,7 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
-    const theme = normalizeTheme(localStorage.getItem("timerTheme")) || "gradient-default";
+    const theme = normalizeTheme(PomoraStorage.read("timerTheme")) || "gradient-default";
     const cls = "theme-" + theme;
     if (!body.classList.contains(cls)) {
       [document.body, timerContainer].forEach((el) => {
@@ -3620,7 +3995,7 @@ document.addEventListener("DOMContentLoaded", function () {
   function initEnhancedSystem() {
     
     if (savedTheme === "gradient-default") {
-      const raw = localStorage.getItem("advSettings_gradient-default");
+      const raw = PomoraStorage.read("advSettings_gradient-default");
       const s = safeJSONParse(raw, {});
       if (s.start && s.end) applyCustomGradient(s.start, s.end);
       if (s.anim === false) animationEnabled = false;
@@ -3647,7 +4022,26 @@ document.addEventListener("DOMContentLoaded", function () {
   const saveTaskBtn = document.getElementById("saveTaskBtn");
   const taskPopupCancelBtn = document.getElementById("taskPopupCancelBtn");
   const categoryChips = document.querySelectorAll(".category-chip");
-  let tasks = safeJSONParse(localStorage.getItem("plannerTasks"), []) || [];
+  /* The popup's subject is three controls — a list, a field for "Other…" and the
+     hidden input `saveTask` reads. Until 3.7 nothing joined them, so a task made
+     in the dashboard was saved with no subject at all and its row had no pill. */
+  const popupSubjectSelect = document.getElementById("taskSubjectSelect");
+  const popupSubjectCustom = document.getElementById("taskSubjectCustom");
+  const popupSubjectSwitch = document.getElementById("taskSubjectSwitch");
+  const popupSubjectField = document.getElementById("taskSubjectField");
+  let tasks = [];
+  let tasksRaw;
+  let tasksReadable = true;
+  try {
+    tasksRaw = localStorage.getItem("plannerTasks");
+    const stored = JSON.parse(tasksRaw || "[]");
+    tasksReadable = Array.isArray(stored);
+    if (tasksReadable) {
+      tasks = stored.filter((task) => task && typeof task.id === "string");
+    }
+  } catch {
+    tasksReadable = false;
+  }
   let currentTaskId = null;
   let currentFilter = "all";
 
@@ -3655,127 +4049,245 @@ document.addEventListener("DOMContentLoaded", function () {
     return tasks;
   }
 
-  function saveTasks() {
-    localStorage.setItem("plannerTasks", JSON.stringify(tasks));
+  /** Every subject the page can show: the subject list by the clock, plus any
+   *  subject a task already carries. The capture field's `@` matches against
+   *  this, so `@Maths` files the task under the "Maths" the planner already
+   *  shows instead of creating a twin that only looks like it. */
+  function knownSubjects() {
+    const seen = new Set();
+    const out = [];
+    const add = (name) => {
+      const text = String(name || "").trim();
+      if (!text) return;
+      const key = text.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(text);
+    };
+    if (subjectSelect) {
+      Array.from(subjectSelect.options).forEach((option) => add(option.value));
+    }
+    getTasks().forEach((task) => add(task.subject));
+    return out;
+  }
+
+  function paintPopupSubject() {
+    const hidden = document.getElementById("taskSubject");
+    if (!popupSubjectSelect) return "";
+    const listValue = popupSubjectSelect.value;
+    const customMode = popupSubjectField?.dataset.subjectMode === "custom";
+    const value = customMode
+      ? popupSubjectCustom
+        ? popupSubjectCustom.value.trim()
+        : ""
+      : listValue === "__other__"
+        ? ""
+        : listValue;
+    if (hidden) hidden.value = value;
+    return value;
+  }
+
+  /** One label, one column, two controls. “Other…” replaces the list with a text
+   *  box in place and focuses it; “Choose from list” puts the list back at the
+   *  subject it was showing. Nothing is repainted here, so the rest of the
+   *  draft (title, category, dates, notes) is untouched by the switch. */
+  function setPopupSubjectMode(mode, focus) {
+    if (!popupSubjectField) return;
+    const customMode = mode === "custom";
+    const list = popupSubjectField.querySelector(".task-subject-list");
+    const wrap = popupSubjectField.querySelector(".task-subject-custom");
+    const label = document.getElementById("taskSubjectLabel");
+
+    if (
+      customMode &&
+      popupSubjectSelect &&
+      popupSubjectSelect.value !== "__other__"
+    ) {
+      popupSubjectField.dataset.lastPreset = popupSubjectSelect.value;
+    }
+
+    popupSubjectField.dataset.subjectMode = customMode ? "custom" : "list";
+    if (list) list.hidden = customMode;
+    if (wrap) wrap.hidden = !customMode;
+    if (popupSubjectSelect) popupSubjectSelect.disabled = customMode;
+    if (popupSubjectCustom) popupSubjectCustom.disabled = !customMode;
+    if (popupSubjectSwitch) popupSubjectSwitch.hidden = !customMode;
+    if (label) {
+      label.setAttribute(
+        "for",
+        customMode ? "taskSubjectCustom" : "taskSubjectSelect",
+      );
+    }
+
+    if (!customMode && popupSubjectSelect) {
+      if (
+        !popupSubjectSelect.value ||
+        popupSubjectSelect.value === "__other__"
+      ) {
+        popupSubjectSelect.value = popupSubjectField.dataset.lastPreset || "";
+      }
+    }
+
+    paintPopupSubject();
+    if (focus) {
+      const target = customMode ? popupSubjectCustom : popupSubjectSelect;
+      if (target) target.focus();
+    }
+  }
+
+  function reportStorageError(message) {
+    window.PomoraNotice.show({ message, type: "error" });
+  }
+
+  function saveTasks(next) {
+    try {
+      if (!tasksReadable) throw new Error("Task store could not be read");
+      if (localStorage.getItem("plannerTasks") !== tasksRaw) {
+        reportStorageError("Tasks changed in another tab. Copy any draft, then reload Pomora.");
+        return false;
+      }
+      const raw = JSON.stringify(next);
+      localStorage.setItem("plannerTasks", raw);
+      tasksRaw = raw;
+      tasks = next;
+      return true;
+    } catch {
+      reportStorageError("Tasks could not be saved. Check that browser storage is available.");
+      return false;
+    }
   }
 
   function renderTasks() {
     const taskList = document.getElementById("plannerTaskList");
-    const summaryDiv = document.getElementById("plannerSummary");
+    if (!taskList) return;
     taskList.innerHTML = "";
+    /* Derived, never stored on the task: the sessions are the source of truth
+       for logged time, so deleting a session immediately corrects the row. */
+    const loggedByTask =
+      typeof PomoraData !== "undefined" ? PomoraData.taskMinutes() : {};
 
-    const filteredTasks = getTasks().filter((t) => {
-      if (currentFilter === "done") return t.status === "done";
-      if (currentFilter === "active")
-        return t.status === "active" && !isOverdue(t);
-      if (currentFilter === "overdue") return isOverdue(t);
-      return true;
-    });
+    if (!tasks.length) currentFilter = "all";
+    const today = localDayKey(new Date());
+    const counts = { all: tasks.length, active: 0, done: 0, overdue: 0 };
+    const filteredTasks = [];
+    for (const task of tasks) {
+      const group = taskGroup(task, today);
+      counts[group]++;
+      if (currentFilter === "all" || currentFilter === group) filteredTasks.push({ task, group });
+    }
 
     if (filteredTasks.length === 0) {
-      taskList.innerHTML = "";
-      taskList.appendChild(
+      const nothingAtAll = tasks.length === 0;
+      const empty = createSafeElement("div", { class: "planner-empty" });
+      empty.dataset.firstTask = String(nothingAtAll);
+      empty.appendChild(
         createSafeElement(
-          "div",
-          { class: "planner-empty" },
-          "No tasks yet. Add one to keep the day moving.",
+          "h3",
+          { class: "planner-empty-title" },
+          nothingAtAll
+            ? "No tasks yet"
+            : `No ${currentFilter === "done" ? "completed" : currentFilter} tasks`,
         ),
       );
+      empty.appendChild(
+        createSafeElement(
+          "p",
+          { class: "planner-empty-text" },
+          nothingAtAll
+            ? "Add your first task to start planning."
+            : "There’s nothing in this filter right now.",
+        ),
+      );
+      const action = createSafeElement(
+        "button",
+        { type: "button", class: "planner-empty-btn" },
+        nothingAtAll ? "Add your first task" : "View all tasks",
+      );
+      action.addEventListener("click", () => {
+        if (nothingAtAll) plannerAddBtn?.click();
+        else setFilter("all", true);
+      });
+      empty.appendChild(action);
+      taskList.appendChild(empty);
     } else {
-      filteredTasks.forEach((task) => {
-        const taskItem = document.createElement("div");
-        const statusClass = isOverdue(task)
-          ? "overdue"
-          : task.status === "done"
-            ? "done"
-            : "active";
-        taskItem.className = `planner-task-item ${statusClass}`;
-        const statusText = isOverdue(task)
-          ? "Overdue"
-          : task.status === "done"
-            ? "Done"
-            : "Active";
-        const statusColor = isOverdue(task)
-          ? "#ff8a91"
-          : task.status === "done"
-            ? "#7ee787"
-            : "#d0def2";
+      filteredTasks.forEach(({ task, group }) => {
+        const overdue = group === "overdue";
+        const taskItem = createSafeElement("div", {
+          class: `planner-task-item ${group}`,
+        });
+        const rowTitle = sanitizeInput(task.title || "Untitled");
 
-        const categoryClass = task.category
-          ? "category-" +
-            sanitizeInput(task.category).toLowerCase().replace(/\s+/g, "-")
-          : "";
-        const priorityClass = task.priority
-          ? "priority-" + sanitizeInput(task.priority).toLowerCase()
-          : "priority-normal";
-
-        taskItem.innerHTML = ""; 
-        const taskInfoDiv = createSafeElement("div", { class: "task-info" });
-        const taskTitle = createSafeElement(
-          "h4",
-          { class: "task-title" },
-          sanitizeInput(task.title || "Untitled"),
+        const check = createSafeElement("label", { class: "task-check" });
+        const checkbox = createSafeElement("input", {
+          type: "checkbox",
+          class: "task-check-input",
+          "aria-label": `${task.status === "done" ? "Reopen" : "Complete"} ${rowTitle}`,
+        });
+        checkbox.checked = task.status === "done";
+        checkbox.addEventListener("change", () =>
+          window.updateTaskStatus(task.id),
         );
-        taskInfoDiv.appendChild(taskTitle);
+        check.appendChild(checkbox);
+        taskItem.appendChild(check);
 
-        const taskMetaDiv = createSafeElement("div", { class: "task-meta" });
+        const taskInfoDiv = createSafeElement("div", { class: "task-info" });
+        taskInfoDiv.appendChild(
+          createSafeElement("h3", { class: "task-title" }, rowTitle),
+        );
+
+        const taskMetaDiv = createSafeElement("ul", { class: "task-meta" });
+        const addMeta = (className, text) => {
+          if (!text) return;
+          taskMetaDiv.appendChild(
+            createSafeElement("li", { class: className }, text),
+          );
+        };
         if (task.category) {
-          const catSpan = createSafeElement(
-            "span",
-            { class: `tag-category ${categoryClass}` },
+          addMeta(
+            `tag-category category-${sanitizeInput(task.category)
+              .toLowerCase()
+              .replace(/\s+/g, "-")}`,
             sanitizeInput(task.category),
           );
-          taskMetaDiv.appendChild(catSpan);
         }
-        if (task.subject) {
-          const subjSpan = createSafeElement(
-            "span",
-            { class: "tag-subject" },
-            sanitizeInput(task.subject),
+        addMeta("tag-subject", sanitizeInput(task.subject));
+        if (task.priority && task.priority !== "Normal") {
+          addMeta(
+            `tag-priority priority-${sanitizeInput(task.priority).toLowerCase()}`,
+            sanitizeInput(task.priority),
           );
-          taskMetaDiv.appendChild(subjSpan);
         }
-        const priClass =
-          task.priority || task.priority === ""
-            ? priorityClass
-            : "priority-normal";
-        const priSpan = createSafeElement(
-          "span",
-          { class: `tag-priority ${priClass}` },
-          sanitizeInput(task.priority || "Normal"),
-        );
-        taskMetaDiv.appendChild(priSpan);
-
+        if (task.estimate) addMeta("tag-estimate", `${task.estimate} est.`);
+        const loggedMinutes = loggedByTask[task.id] || 0;
+        if (statisticsEnabled && loggedMinutes > 0) {
+          addMeta("tag-logged", `${formatStudyMinutes(loggedMinutes)} logged`);
+        }
         if (task.dueDate) {
-          const dueSpan = createSafeElement(
-            "span",
-            { class: "tag-due" },
-            new Date(task.dueDate + "T00:00:00").toLocaleDateString("en-GB", {
+          const due = new Date(task.dueDate + "T00:00:00");
+          if (!Number.isNaN(due.getTime())) {
+            /* Day and month, as the approved mockup writes it: the year a task
+               is due was noise on every row of a term-length list, and the
+               calendar tab is where the long date lives. */
+            const when = due.toLocaleDateString("en-GB", {
               day: "numeric",
               month: "short",
-              year: "numeric",
-            }),
-          );
-          taskMetaDiv.appendChild(dueSpan);
+            });
+            addMeta(
+              overdue ? "tag-due is-overdue" : "tag-due",
+              `${overdue ? "Overdue · " : "Due "}${when}`,
+            );
+          }
         }
-
-        if (task.estimate) {
-          const estSpan = createSafeElement(
-            "span",
-            { class: "tag-estimate" },
-            sanitizeInput(task.estimate),
-          );
-          taskMetaDiv.appendChild(estSpan);
-        }
-        taskInfoDiv.appendChild(taskMetaDiv);
+        if (taskMetaDiv.children.length) taskInfoDiv.appendChild(taskMetaDiv);
 
         if (task.notes) {
-          const notesDiv = createSafeElement(
-            "div",
-            { class: "task-notes" },
-            sanitizeInput(task.notes),
+          taskInfoDiv.appendChild(
+            createSafeElement(
+              "p",
+              { class: "task-notes" },
+              sanitizeInput(task.notes),
+            ),
           );
-          taskInfoDiv.appendChild(notesDiv);
         }
 
         taskItem.appendChild(taskInfoDiv);
@@ -3783,27 +4295,23 @@ document.addEventListener("DOMContentLoaded", function () {
         const taskActionsDiv = createSafeElement("div", {
           class: "task-actions",
         });
-
-        const doneBtn = createSafeElement("button", {
-          class: `task-done-toggle ${task.status === "done" ? "checked" : ""}`,
-        });
-        doneBtn.textContent = task.status === "done" ? "✓" : "○";
-        doneBtn.addEventListener("click", () =>
-          window.updateTaskStatus(task.id),
+        const editBtn = createSafeElement(
+          "button",
+          { type: "button", class: "task-edit-btn", "aria-label": `Edit ${rowTitle}` },
+          "Edit",
         );
-        taskActionsDiv.appendChild(doneBtn);
-
-        const editBtn = createSafeElement("button", {
-          class: "task-edit-btn",
-        });
-        editBtn.textContent = "Edit";
         editBtn.addEventListener("click", () => window.openTaskPopup(task.id));
         taskActionsDiv.appendChild(editBtn);
 
-        const deleteBtn = createSafeElement("button", {
-          class: "task-delete-btn",
-        });
-        deleteBtn.textContent = "Delete";
+        const deleteBtn = createSafeElement(
+          "button",
+          {
+            type: "button",
+            class: "task-delete-btn",
+            "aria-label": `Delete ${rowTitle}`,
+          },
+          "Delete",
+        );
         deleteBtn.addEventListener("click", () => window.deleteTask(task.id));
         taskActionsDiv.appendChild(deleteBtn);
 
@@ -3812,87 +4320,116 @@ document.addEventListener("DOMContentLoaded", function () {
       });
     }
 
-    updateSummary();
+    updateSummary(counts);
+    syncLinkedTask();
+    refreshStudyPanel();
+    PlannerCalendar.refreshPlanning();
   }
 
-  function updateSummary() {
-    const all = getTasks().length;
-    const done = getTasks().filter((t) => t.status === "done").length;
-    const overdue = getTasks().filter((t) => isOverdue(t)).length;
+  function updateSummary(counts) {
     const summary = document.getElementById("plannerSummary");
     if (!summary) return;
 
     summary.innerHTML = "";
-
-    const statsLine = createSafeElement("div", {
-      class: "planner-summary-line",
-    });
-    statsLine.appendChild(
-      createSafeElement("span", { class: "planner-summary-item" }, `Tasks: `),
-    );
-    statsLine.appendChild(createSafeElement("strong", {}, String(all)));
-    statsLine.appendChild(
-      createSafeElement("span", { class: "planner-summary-done" }, `Done: `),
-    );
-    statsLine.appendChild(createSafeElement("strong", {}, String(done)));
-    statsLine.appendChild(
-      createSafeElement(
-        "span",
-        { class: "planner-summary-overdue" },
-        `Overdue: `,
-      ),
-    );
-    statsLine.appendChild(createSafeElement("strong", {}, String(overdue)));
-
     const filterBar = createSafeElement("div", {
       class: "planner-filter-bar",
+      role: "group",
+      "aria-label": "Task filters",
     });
 
-    ["active", "done", "overdue"].forEach((filter) => {
+    [
+      ["all", "All"],
+      ["active", "Active"],
+      ["done", "Done"],
+      ["overdue", "Overdue"],
+    ].forEach(([filter, label]) => {
+      const pressed = currentFilter === filter;
       const button = createSafeElement(
         "button",
         {
           type: "button",
-          class: `planner-filter-btn ${currentFilter === filter ? "active" : ""}`,
+          class: `planner-filter-btn ${pressed ? "active" : ""}`,
+          "aria-pressed": String(pressed),
+          "data-filter": filter,
         },
-        filter.charAt(0).toUpperCase() + filter.slice(1),
+        label,
       );
-      button.addEventListener("click", () => window.setFilter(filter));
+      button.appendChild(
+        createSafeElement(
+          "span",
+          { class: "planner-filter-count" },
+          /* The leading space is for the name the button is read by; the
+             visual gap is the row's own. */
+          ` ${counts[filter]}`,
+        ),
+      );
+      button.addEventListener("click", () => setFilter(filter, true));
       filterBar.appendChild(button);
     });
 
-    summary.appendChild(statsLine);
     summary.appendChild(filterBar);
   }
 
-  function isOverdue(task) {
-    if (!task.dueDate || task.status === "done") return false;
-    return new Date(task.dueDate) < new Date();
+  function taskGroup(task, today) {
+    if (task.status === "done") return "done";
+    const due = task.dueDate;
+    return isTaskDay(due) && due < today ? "overdue" : "active";
   }
 
-  function openTaskPopup(taskId = null) {
+  function isTaskDay(due) {
+    if (typeof due !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(due)) return false;
+    const date = new Date(`${due}T00:00:00Z`);
+    return date.toJSON()?.slice(0, 10) === due;
+  }
+
+  let findPopupOpener = null;
+
+  function resetPopupError() {
+    taskPopup.querySelectorAll(".form-error").forEach((error) => { error.hidden = true; });
+    taskPopup.querySelectorAll("[aria-invalid]").forEach((field) => field.removeAttribute("aria-invalid"));
+  }
+
+  function showPopupError(field, message) {
+    const error = document.getElementById(field?.getAttribute("aria-describedby"));
+    if (error) {
+      error.textContent = message;
+      error.hidden = false;
+    }
+    if (field) {
+      field.setAttribute("aria-invalid", "true");
+      field.focus();
+    }
+  }
+
+  function openTaskPopup(taskId = null, findOpener) {
     if (!taskPopup) {
       console.error("Task popup element not found");
       return;
     }
 
+    const opener = document.activeElement;
+    findPopupOpener = typeof findOpener === "function" ? findOpener : () => opener;
     currentTaskId = taskId;
+    const popupHeading = document.getElementById("taskPopupHeading");
+    const saveTaskLabel = document.getElementById("saveTaskBtnLabel");
+    if (popupHeading) popupHeading.textContent = taskId ? "Edit task" : "Add task";
+    if (saveTaskLabel)
+      saveTaskLabel.textContent = taskId ? "Save changes" : "Add task";
     const titleInput = document.getElementById("taskTitle");
     const notesInput = document.getElementById("taskNotes");
     const dueDateInput = document.getElementById("taskDueDate");
     const categoryInput = document.getElementById("taskCategory");
-    const subjectInput = document.getElementById("taskSubject");
     const prioritySelect = document.getElementById("taskPriority");
     const estimateInput = document.getElementById("taskEstimate");
 
-    if (categoryChips && categoryChips.length) {
-      categoryChips.forEach((chip) => chip.classList.remove("selected"));
-    }
+    resetPopupError();
+    categoryChips.forEach((chip) => {
+      chip.classList.remove("selected");
+      chip.setAttribute("aria-pressed", "false");
+    });
+    if (categoryInput) categoryInput.value = "";
 
-    if (categoryInput) {
-      categoryInput.value = "";
-    }
-
+    let subjectMode = "list";
     if (taskId) {
       const task = getTasks().find((t) => t.id === taskId);
       if (task) {
@@ -3900,15 +4437,29 @@ document.addEventListener("DOMContentLoaded", function () {
         if (notesInput) notesInput.value = task.notes || "";
         if (dueDateInput) dueDateInput.value = task.dueDate || "";
         if (categoryInput) categoryInput.value = task.category || "";
-        if (subjectInput) subjectInput.value = task.subject || "";
         if (prioritySelect) prioritySelect.value = task.priority || "";
         if (estimateInput) estimateInput.value = task.estimate || "";
 
-        if (task.category && categoryChips && categoryChips.length) {
+        const value = task.subject || "";
+        const known =
+          Boolean(value) &&
+          Array.from(popupSubjectSelect.options).some(
+            (option) => option.value === value,
+          );
+        if (popupSubjectSelect) popupSubjectSelect.value = known ? value : "";
+        if (popupSubjectCustom) popupSubjectCustom.value = known ? "" : value;
+        /* A subject the list cannot spell opens the text box already filled,
+           so editing “Philosophy” never rewrites it to a near twin. */
+        subjectMode = value && !known ? "custom" : "list";
+
+        if (task.category) {
           const selectedChip = Array.from(categoryChips).find(
             (c) => c.dataset.category === task.category,
           );
-          if (selectedChip) selectedChip.classList.add("selected");
+          if (selectedChip) {
+            selectedChip.classList.add("selected");
+            selectedChip.setAttribute("aria-pressed", "true");
+          }
         }
       }
     } else {
@@ -3916,23 +4467,44 @@ document.addEventListener("DOMContentLoaded", function () {
       if (notesInput) notesInput.value = "";
       if (dueDateInput) dueDateInput.value = "";
       if (categoryInput) categoryInput.value = "";
-      if (subjectInput) subjectInput.value = "";
       if (prioritySelect) prioritySelect.value = "";
       if (estimateInput) estimateInput.value = "";
+      if (popupSubjectSelect) popupSubjectSelect.value = "";
+      if (popupSubjectCustom) popupSubjectCustom.value = "";
     }
 
+    if (popupSubjectField) {
+      popupSubjectField.dataset.lastPreset =
+        popupSubjectSelect && popupSubjectSelect.value !== "__other__"
+          ? popupSubjectSelect.value || ""
+          : "";
+    }
+    setPopupSubjectMode(subjectMode);
+
+    StudyNotes.showTask(taskId);
     taskPopup.classList.add("open");
     /* Wait a frame: the overlay is still inert at this point, so focusing now
        would be ignored. */
     requestAnimationFrame(() => {
-      if (titleInput && taskPopup.classList.contains("open")) titleInput.focus();
+      if (!titleInput || !taskPopup.classList.contains("open")) return;
+      /* Only the first stop. If the field already has the caret — a fast
+         click, or a test that types before this frame lands — taking it back
+         would move the user's next key into the title. */
+      if (taskPopup.contains(document.activeElement)) return;
+      titleInput.focus();
     });
   }
 
   function closeTaskPopup() {
+    if (!taskPopup) return;
     taskPopup.classList.remove("open");
     currentTaskId = null;
-    if (plannerAddBtn) plannerAddBtn.focus({ preventScroll: true });
+    resetPopupError();
+    setPopupSubjectMode("list");
+    const opener = findPopupOpener?.();
+    const target = opener instanceof HTMLElement && opener.isConnected ? opener : plannerAddBtn;
+    findPopupOpener = null;
+    if (target) target.focus({ preventScroll: true });
   }
 
   function saveTask() {
@@ -3940,85 +4512,142 @@ document.addEventListener("DOMContentLoaded", function () {
     const notesInput = document.getElementById("taskNotes");
     const dueDateInput = document.getElementById("taskDueDate");
     const categoryInput = document.getElementById("taskCategory");
-    const subjectInput = document.getElementById("taskSubject");
     const prioritySelect = document.getElementById("taskPriority");
     const estimateInput = document.getElementById("taskEstimate");
 
-    if (!titleInput.value.trim()) {
-      showAlert("Task title is required");
+    const title = titleInput ? titleInput.value.trim() : "";
+    const dueDate = dueDateInput?.value || "";
+    resetPopupError();
+    if (!title) {
+      showPopupError(titleInput, "Enter a task title.");
+      return;
+    }
+    if (dueDateInput && (!dueDateInput.validity.valid || (dueDate && !isTaskDay(dueDate)))) {
+      showPopupError(dueDateInput, "Enter a valid date with a year from 1 to 9999, or leave it blank.");
       return;
     }
 
-    if (currentTaskId) {
-      const task = getTasks().find((t) => t.id === currentTaskId);
-      if (task) {
-        task.title = titleInput.value;
-        task.notes = notesInput.value;
-        task.dueDate = dueDateInput.value;
-        task.category = categoryInput.value;
-        task.subject = subjectInput.value;
-        task.priority = prioritySelect.value;
-        task.estimate = estimateInput.value;
-      }
-    } else {
-      getTasks().push({
-        id: Date.now().toString(),
-        title: titleInput.value,
-        notes: notesInput.value,
-        dueDate: dueDateInput.value,
-        category: categoryInput.value,
-        subject: subjectInput.value,
-        priority: prioritySelect.value,
-        estimate: estimateInput.value,
-        status: "active",
-      });
-    }
+    const record = {
+      title: sanitizeInput(title, 140),
+      notes: notesInput ? notesInput.value : "",
+      dueDate,
+      category: categoryInput ? categoryInput.value : "",
+      subject: paintPopupSubject(),
+      priority: prioritySelect ? prioritySelect.value : "",
+      estimate: estimateInput ? estimateInput.value : "",
+    };
 
-    saveTasks();
+    const next = currentTaskId
+      ? tasks.map((task) => task.id === currentTaskId ? { ...task, ...record } : task)
+      : [...tasks, { id: newTaskId(), ...record, status: "active" }];
+    if (!saveTasks(next)) return;
     closeTaskPopup();
     renderTasks();
   }
 
-  function updateTaskStatus(taskId) {
-    const task = getTasks().find((t) => t.id === taskId);
-    if (task) {
-      task.status = task.status === "done" ? "active" : "done";
-      saveTasks();
-      renderTasks();
-    }
+  function newTaskId() {
+    return crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   }
+
+  function updateTaskStatus(taskId) {
+    const task = tasks.find((entry) => entry.id === taskId);
+    if (!task) return false;
+    const status = task.status === "done" ? "active" : "done";
+    const saved = saveTasks(tasks.map((entry) => entry === task ? { ...task, status } : entry));
+    renderTasks();
+    return saved;
+  }
+
   function deleteTask(taskId) {
-    showConfirm("Delete this task?", "Delete", {
-      detail: "This cannot be undone.",
+    const task = getTasks().find((t) => t.id === taskId);
+    const name = task ? sanitizeInput(task.title || "", 140) : "";
+    showConfirm("Delete this task?", "Delete task", {
+      variant: "task-delete",
+      detailTitle: name,
+      detail: "Sessions already logged against it keep its name.",
     }).then(function (result) {
       if (!result) return;
 
-      tasks = getTasks().filter((t) => t.id !== taskId);
-      saveTasks();
+      const previous = tasks;
+      if (!saveTasks(tasks.filter((entry) => entry.id !== taskId))) return;
+      try {
+        PomoraData.unlinkTask(taskId, task?.title);
+      } catch {
+        if (saveTasks(previous)) {
+          reportStorageError("The task was kept because its study history could not be updated.");
+          return;
+        }
+        reportStorageError("The task was deleted, but its study history could not be updated.");
+      }
+
+      for (const { options } of pendingSessions) {
+        if (options.taskId !== taskId) continue;
+        options.taskId = null;
+        if (task?.title) options.taskTitle = task.title;
+      }
+      if (linkedTaskId === taskId) setLinkedTask(null);
       renderTasks();
+      refreshSessionViews();
     });
   }
 
-  function setFilter(filter) {
-    if (currentFilter === filter) {
-      currentFilter = "all";
-    } else {
-      currentFilter = filter;
-    }
+  function addTaskTitle(title, extra) {
+    const trimmed = String(title || "").trim();
+    if (!trimmed) return null;
+    const parsed = extra && typeof extra === "object" ? extra : {};
+    const task = {
+      id: newTaskId(),
+      title: trimmed,
+      notes: "",
+      dueDate: "",
+      category: "",
+      subject: parsed.subject || currentSubject || "",
+      priority: "medium",
+      estimate: parsed.estimate || "",
+      status: "active",
+    };
+    if (!saveTasks([...tasks, task])) return null;
     renderTasks();
+    return task.id;
+  }
+
+  function setFilter(filter, moveFocus = false) {
+    currentFilter = ["all", "active", "done", "overdue"].includes(filter)
+      ? filter
+      : "all";
+    renderTasks();
+    if (moveFocus) {
+      document.querySelector('#plannerSummary [aria-pressed="true"]')?.focus({ preventScroll: true });
+    }
   }
 
   if (plannerBtn) {
     plannerBtn.addEventListener("click", () => {
-      if (plannerModal) plannerModal.classList.toggle("open");
+      if (!plannerModal) return;
+      plannerModal.classList.toggle("open");
+      if (plannerModal.classList.contains("open")) {
+        renderTasks();
+        /* Tasks is the planner's default view (4.2); the calendar repaints from
+           its own store when it is opened, so a deadline added in another tab
+           is not stale. */
+        if (typeof PlannerCalendar !== "undefined") PlannerCalendar.open();
+      }
     });
   }
 
   if (plannerModal) {
     plannerModal.addEventListener("click", (e) => {
-      if (e.target === plannerModal) {
-        plannerModal.classList.remove("open");
+      if (e.target !== plannerModal) return;
+      /* A backdrop press must not discard a calendar draft. The editor is the
+         topmost surface and has its own explicit Cancel and Escape paths. */
+      if (
+        typeof PlannerCalendar !== "undefined" &&
+        typeof PlannerCalendar.isEditing === "function" &&
+        PlannerCalendar.isEditing()
+      ) {
+        return;
       }
+      plannerModal.classList.remove("open");
     });
   }
 
@@ -4033,8 +4662,12 @@ document.addEventListener("DOMContentLoaded", function () {
   if (categoryChips && categoryChips.length) {
     categoryChips.forEach((chip) => {
       chip.addEventListener("click", () => {
-        categoryChips.forEach((c) => c.classList.remove("selected"));
+        categoryChips.forEach((c) => {
+          c.classList.remove("selected");
+          c.setAttribute("aria-pressed", "false");
+        });
         chip.classList.add("selected");
+        chip.setAttribute("aria-pressed", "true");
         const catEl = document.getElementById("taskCategory");
         if (catEl) catEl.value = chip.dataset.category;
       });
@@ -4043,6 +4676,17 @@ document.addEventListener("DOMContentLoaded", function () {
 
   if (plannerAddBtn)
     plannerAddBtn.addEventListener("click", () => openTaskPopup());
+  popupSubjectSelect?.addEventListener("change", () => {
+    if (popupSubjectSelect.value === "__other__") {
+      setPopupSubjectMode("custom", true);
+      return;
+    }
+    setPopupSubjectMode("list");
+  });
+  popupSubjectCustom?.addEventListener("input", paintPopupSubject);
+  popupSubjectSwitch?.addEventListener("click", () =>
+    setPopupSubjectMode("list", true),
+  );
   if (taskPopupClose) taskPopupClose.addEventListener("click", closeTaskPopup);
   if (taskPopupCancelBtn)
     taskPopupCancelBtn.addEventListener("click", closeTaskPopup);
@@ -4159,7 +4803,12 @@ document.addEventListener("DOMContentLoaded", function () {
   function setAdvTab(tabName) {
     document
       .querySelectorAll(".fs-tab-btn")
-      .forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+      .forEach((button) => {
+        const active = button.dataset.tab === tabName;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+      });
+    if (advModal) advModal.querySelector(".fs-tab-content-wrapper").scrollTop = 0;
     document
       .querySelectorAll(".fs-tab-content")
       .forEach((c) => c.classList.toggle("active", c.id === "tab-" + tabName));
@@ -4220,7 +4869,7 @@ document.addEventListener("DOMContentLoaded", function () {
       btn.addEventListener("click", () => {
         const range = btn.dataset.range;
         if (!RANGE_LABELS[range]) return;
-        localStorage.setItem("quickStatsRange", range);
+        PomoraStorage.writePreference("quickStatsRange", range);
         syncQuickStatsRange();
         updateStatsDisplay();
       });
@@ -4265,7 +4914,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const box = document.getElementById(id);
       if (box) box.checked = SHIPPED_DEFAULTS.toggles[id];
     });
-    localStorage.setItem("quickStatsRange", SHIPPED_DEFAULTS.range);
+    PomoraStorage.writePreference("quickStatsRange", SHIPPED_DEFAULTS.range);
     syncQuickStatsRange();
     updateStatsDisplay();
   }
@@ -4281,15 +4930,27 @@ document.addEventListener("DOMContentLoaded", function () {
     "pipAlwaysOnTop",
     "timerAnimationEnabled",
     "timerTheme",
-    "themePresets",
-    "customThemes",
     "activeCustomThemeId",
+    "customThemeActiveId",
     "tlAutoDetectColors",
     "pomoraKeepSceneColors",
     "quickStatsRange",
     "statisticsEnabled",
     "statsPatternView",
     "sceneLibraryState",
+    /* Study tools (R2). Both are toggles, so the dialog's promise — "clock and
+       toggles go back to their defaults" — covers them. History, tasks, links
+       and the scratchpad are content and are deliberately not in this list. */
+    "pomoraDf",
+    "pomoraShortcuts",
+    "pomoraPanel",
+    "pomoraTools",
+    "pomoraSoundFavourites",
+    "pomoraWidgets",
+    /* R4's audio preferences. The stored file itself is not here: §7.3 keeps
+       content — notes and the chosen file — through a settings reset. */
+    "pomoraAudioPrefs",
+    "pomoraCalendarLayout",
   ];
 
   function resetAllSettings() {
@@ -4314,9 +4975,14 @@ document.addEventListener("DOMContentLoaded", function () {
     resetAllSettingsBtn.addEventListener("click", () => {
       showConfirm("Reset all settings?", "Reset all settings", {
         detail:
-          "Themes, scenes, clock and toggles go back to their defaults. Your study history and planner tasks are kept.",
+          "The active theme, clock and switches go back to their defaults. Your saved themes and study content are kept.",
       }).then((ok) => {
-        if (ok) resetAllSettings();
+        if (!ok) return;
+        try {
+          resetAllSettings();
+        } catch {
+          reportStorageError("Settings could not be fully reset. Check that browser storage is available.");
+        }
       });
     });
   }
@@ -4324,16 +4990,165 @@ document.addEventListener("DOMContentLoaded", function () {
   const subjectSelector = document.getElementById("subjectSelector");
   const subjectSelect = document.getElementById("subjectSelect");
 
+  const taskChipWrap = document.getElementById("taskChipWrap");
+  const taskChip = document.getElementById("taskChip");
+  const taskChipTitle = document.getElementById("taskChipTitle");
+  const taskChipSubject = document.getElementById("taskChipSubject");
+  const taskLinkMenu = document.getElementById("taskLinkMenu");
+
   if (subjectSelect) {
     subjectSelect.addEventListener("change", (e) => {
       currentSubject = e.target.value || null;
       if (currentSubject)
-        localStorage.setItem("currentSubject", currentSubject);
-      else localStorage.removeItem("currentSubject");
+        PomoraStorage.writePreference("currentSubject", currentSubject);
+      else PomoraStorage.writePreference("currentSubject", null);
+      StudyPanel.refreshCapture();
     });
   }
 
-  const savedSubject = localStorage.getItem("currentSubject");
+  function setLinkedTask(taskId) {
+    linkedTaskId = taskId && tasks.some((t) => t.id === taskId) ? taskId : null;
+    updateTaskChip();
+    refreshStudyPanel();
+  }
+
+  function syncLinkedTask() {
+    if (linkedTaskId && !tasks.some((t) => t.id === linkedTaskId))
+      linkedTaskId = null;
+    updateTaskChip();
+  }
+
+  function startTaskSession(taskId) {
+    setLinkedTask(taskId);
+    if (plannerModal) plannerModal.classList.remove("open");
+    // Starting another task keeps the current run and changes its attribution.
+    if (timerSectionInStopwatchMode()) {
+      const start = document.getElementById("swStartBtn");
+      if (start && !start.classList.contains("pause-state")) pressStartButton();
+      return;
+    }
+    if (running) return;
+    if (currentMode !== "focus") setActiveMode("focus");
+    pressStartButton();
+  }
+
+  /* ── "Working on" chip (R1, F2 option C) ────────────────────────────────
+     The control for `linkedTaskId` now that Settings holds defaults only: the
+     chip answers "what am I timing?" without opening anything, and its menu is
+     how the link changes. That menu is a disclosure popover registered in the
+     overlay stack above, so Escape, focus return and the a11y sweep all come
+     from that one implementation. */
+  const CHECK_GLYPH =
+    '<svg class="uo-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 5 5 9-11" /></svg>';
+
+  function taskLinkMenuOpen() {
+    return Boolean(taskLinkMenu && taskLinkMenu.classList.contains("open"));
+  }
+
+  function closeTaskLinkMenu() {
+    if (!taskLinkMenu) return;
+    taskLinkMenu.classList.remove("open");
+    if (taskChip) taskChip.setAttribute("aria-expanded", "false");
+  }
+
+  function taskLinkMenuItem(value, label, selected) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "task-link-menu-item";
+    button.setAttribute("aria-pressed", selected ? "true" : "false");
+
+    const text = document.createElement("span");
+    text.className = "task-link-menu-text";
+    text.textContent = label;
+    button.appendChild(text);
+
+    const check = document.createElement("span");
+    check.className = "task-link-menu-check";
+    check.setAttribute("aria-hidden", "true");
+    if (selected) check.innerHTML = CHECK_GLYPH;
+    button.appendChild(check);
+
+    button.addEventListener("click", () => {
+      setLinkedTask(value || null);
+      closeTaskLinkMenu();
+    });
+    return button;
+  }
+
+  function renderTaskLinkMenu() {
+    if (!taskLinkMenu) return;
+    taskLinkMenu.innerHTML = "";
+    taskLinkMenu.appendChild(
+      taskLinkMenuItem("", "No task", linkedTaskId === null),
+    );
+    if (!tasks.length) {
+      const empty = document.createElement("p");
+      empty.className = "task-link-menu-empty";
+      empty.textContent = "No tasks yet — add one in the planner.";
+      taskLinkMenu.appendChild(empty);
+      return;
+    }
+    tasks.forEach((task) => {
+      taskLinkMenu.appendChild(
+        taskLinkMenuItem(
+          task.id,
+          `${task.status === "done" ? "✓ " : ""}${task.title || "Untitled"}`,
+          linkedTaskId === task.id,
+        ),
+      );
+    });
+  }
+
+  function updateTaskChip() {
+    if (!taskChipWrap || !taskChip) return;
+    const task = linkedTaskId ? tasks.find((t) => t.id === linkedTaskId) : null;
+    taskChip.classList.toggle("is-unlinked", !task);
+    if (taskChipSubject) {
+      taskChipSubject.textContent = task?.subject || "";
+      taskChipSubject.hidden = !taskChipSubject.textContent;
+    }
+    if (!task) {
+      if (taskChipTitle) taskChipTitle.textContent = "Choose a task";
+      taskChip.removeAttribute("title");
+      taskChip.removeAttribute("data-task-id");
+      taskChip.setAttribute("aria-label", "Choose a task for this session");
+      /* A link cannot be removed while its own menu is what removed it; this
+         only fires when the task itself is gone. */
+      closeTaskLinkMenu();
+      return;
+    }
+    const title = task.title || "Untitled";
+    if (taskChipTitle) taskChipTitle.textContent = title;
+    taskChip.dataset.taskId = linkedTaskId;
+    taskChip.title = `Filing under ${title} — change task`;
+    taskChip.setAttribute("aria-label", `Filing under ${title} — change task`);
+    if (taskLinkMenuOpen()) renderTaskLinkMenu();
+  }
+
+  function openTaskLinkMenu() {
+    if (!taskLinkMenu || !taskChip) return;
+    renderTaskLinkMenu();
+    taskLinkMenu.classList.add("open");
+    taskChip.setAttribute("aria-expanded", "true");
+  }
+
+  if (taskChip) {
+    taskChip.addEventListener("click", () => {
+      if (taskLinkMenuOpen()) closeTaskLinkMenu();
+      else openTaskLinkMenu();
+    });
+  }
+
+  /* Close after the click so collapsing the inline choices can’t move its target. */
+  document.addEventListener("click", (e) => {
+    if (!taskLinkMenuOpen()) return;
+    if (taskChipWrap && taskChipWrap.contains(e.target)) return;
+    if (taskLinkMenu.contains(e.target)) return;
+    closeTaskLinkMenu();
+  });
+
+
+  const savedSubject = PomoraStorage.read("currentSubject");
   if (savedSubject && subjectSelect) {
     subjectSelect.value = savedSubject;
     currentSubject = savedSubject;
@@ -4385,6 +5200,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const card = document.createElement("div");
 
       card.className = opts.lede ? "confirm-card confirm-card-alert" : "confirm-card";
+      card.dataset.variant = opts.variant || "";
       card.setAttribute("role", "alertdialog");
       card.setAttribute("aria-modal", "true");
       card.setAttribute("aria-label", opts.message);
@@ -4411,10 +5227,17 @@ document.addEventListener("DOMContentLoaded", function () {
       header.appendChild(closeBtn);
       card.appendChild(header);
 
+      let detailId = "";
       if (opts.detail) {
         const detail = document.createElement("p");
         detail.className = "confirm-detail";
         detail.textContent = opts.detail;
+        if (opts.detailTitle) {
+          const title = document.createElement("strong");
+          title.textContent = opts.detailTitle;
+          detail.prepend(title, document.createElement("br"));
+        }
+        detailId = `confirm-detail-${Date.now()}`;
         card.appendChild(detail);
       }
 
@@ -4450,6 +5273,32 @@ document.addEventListener("DOMContentLoaded", function () {
       }
 
       function onKey(e) {
+        /* Tab stays inside the dialog. Without this the focus walk leaves the
+           backdrop and lands on the page behind an aria-modal layer, which is
+           the one thing a modal must never allow. */
+        if (e.key === "Tab") {
+          const focusables = Array.prototype.slice
+            .call(
+              card.querySelectorAll(
+                "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])",
+              ),
+            )
+            .filter(function (el) {
+              return !el.disabled && el.offsetParent !== null;
+            });
+          if (!focusables.length) return;
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          const active = document.activeElement;
+          if (e.shiftKey && (active === first || active === card)) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && active === last) {
+            e.preventDefault();
+            first.focus();
+          }
+          return;
+        }
         if (e.key !== "Escape") return;
 
         e.stopImmediatePropagation();
@@ -4465,9 +5314,18 @@ document.addEventListener("DOMContentLoaded", function () {
       document.body.appendChild(backdrop);
 
       card.setAttribute("tabindex", "-1");
-      setTimeout(function () {
-        card.focus({ preventScroll: true });
-      }, 0);
+      if (detailId) {
+        const detailEl = card.querySelector(".confirm-detail");
+        if (detailEl) detailEl.setAttribute("id", detailId);
+        card.setAttribute("aria-describedby", detailId);
+      }
+      /* An alert asks for one thing — acknowledging it — so its button takes
+         focus and Enter answers. A confirm keeps focus on the card: the first
+         control there must never be an accidental destructive press.
+         Focused synchronously: the card is already in the document, and a tick
+         of delay is a tick in which the page behind can still be focused. */
+      const focusTarget = opts.lede && firstBtn ? firstBtn : card;
+      focusTarget.focus({ preventScroll: true });
     });
   }
 
@@ -4476,6 +5334,8 @@ document.addEventListener("DOMContentLoaded", function () {
     return showMiniPopup({
       message: message,
       detail: opts.detail,
+      detailTitle: opts.detailTitle,
+      variant: opts.variant,
 
       tile: opts.tile || "trash",
       buttons: [
@@ -4525,7 +5385,7 @@ document.addEventListener("DOMContentLoaded", function () {
   let statsPatternView = "heat";
 
   try {
-    const storedView = localStorage.getItem("statsPatternView");
+    const storedView = PomoraStorage.read("statsPatternView");
     if (storedView === "rhythm" || storedView === "heat")
       statsPatternView = storedView;
   } catch (e) {
@@ -5001,7 +5861,7 @@ document.addEventListener("DOMContentLoaded", function () {
           type: "focus",
           duration,
           subject,
-          date: at.toISOString(),
+          date: new Date(at.getTime() + duration * 60000).toISOString(),
         });
         totalStudyTime += duration;
         subjectTime[subject] = (subjectTime[subject] || 0) + duration;
@@ -5010,7 +5870,9 @@ document.addEventListener("DOMContentLoaded", function () {
           type: "break",
           duration: breakLen,
           subject: "",
-          date: new Date(at.getTime() + duration * 60000).toISOString(),
+          date: new Date(
+            at.getTime() + (duration + breakLen) * 60000,
+          ).toISOString(),
         });
         totalBreakTime += breakLen;
       }
@@ -5018,14 +5880,14 @@ document.addEventListener("DOMContentLoaded", function () {
     return { totalStudyTime, totalBreakTime, sessions, subjectTime };
   }
   function seedDemoStats(force) {
-    const existing = getStats();
+    const existing = PomoraData.getStats(true);
     if ((existing.sessions || []).length && !force) {
       console.warn(
         "[PomoraDemo] This profile already has sessions. Call PomoraDemo.seed(true) to overwrite. Nothing was changed.",
       );
       return false;
     }
-    if (localStorage.getItem(DEMO_ACTIVE_KEY) !== "1")
+    if (PomoraStorage.read(DEMO_ACTIVE_KEY) !== "1")
       localStorage.setItem(
         DEMO_BACKUP_KEY,
         localStorage.getItem("timerStats") || "",
@@ -5040,8 +5902,13 @@ document.addEventListener("DOMContentLoaded", function () {
     return true;
   }
   function clearDemoStats() {
+    if (localStorage.getItem(DEMO_ACTIVE_KEY) !== "1") return false;
     const backup = localStorage.getItem(DEMO_BACKUP_KEY);
-    if (backup) localStorage.setItem("timerStats", backup);
+    if (backup === null) return false;
+    /* Restore through the store so a pre-v2 backup is normalised, not reverted. */
+    if (backup) {
+      if (!PomoraData.restore(backup)) return false;
+    }
     else localStorage.removeItem("timerStats");
     localStorage.removeItem(DEMO_BACKUP_KEY);
     localStorage.removeItem(DEMO_ACTIVE_KEY);
@@ -5054,15 +5921,11 @@ document.addEventListener("DOMContentLoaded", function () {
     seed: (force) => seedDemoStats(!!force),
     clear: () => clearDemoStats(),
     info: () => ({
-      active: localStorage.getItem(DEMO_ACTIVE_KEY) === "1",
+      active: PomoraStorage.read(DEMO_ACTIVE_KEY) === "1",
       sessions: (getStats().sessions || []).length,
       usage: "seed() · seed(true) to overwrite real stats · clear()",
     }),
   };
-  if (new URLSearchParams(location.search).get("statsDemo") === "1") {
-    setTimeout(() => seedDemoStats(false), 0);
-  }
-
   function renderActivityChart(data, opts) {
     const chartArea = document.getElementById("activityChart");
     const xLabels = document.getElementById("chartXLabels");
@@ -5088,11 +5951,18 @@ document.addEventListener("DOMContentLoaded", function () {
       }
     } else if (analyticsRange === "all") {
 
-      const first = new Date(opts.from);
-      let cur = new Date(first.getFullYear(), first.getMonth(), 1);
       const end = opts.now;
+      const first = new Date(opts.from);
+      first.setDate(1);
+      first.setHours(0, 0, 0, 0);
+      const months = (end.getFullYear() - first.getFullYear()) * 12 +
+        end.getMonth() - first.getMonth() + 1;
+      // Very old imported sessions still contribute without producing thousands of bars.
+      const step = Math.max(1, Math.ceil(months / 120));
+      let cur = first;
       while (cur <= end) {
-        const next = new Date(cur.getFullYear(), cur.getMonth() + 1, 1);
+        const next = new Date(cur);
+        next.setMonth(next.getMonth() + step);
         buckets.push({
           from: new Date(cur),
           to: next,
@@ -5254,9 +6124,30 @@ document.addEventListener("DOMContentLoaded", function () {
     }, 80);
   }
 
-  function buildSessionEntry(s) {
+  /* Row delete/edit glyphs. Trusted constants (the same inline-SVG pattern as
+     MINI_TILE_GLYPH), never user input. */
+  const ROW_GLYPH = {
+    edit: MINI_TILE_GLYPH.pencil,
+    delete: MINI_TILE_GLYPH.trash,
+  };
+
+  /* D11: the id link always wins, and the snapshot is read only when the task
+     it pointed at is gone. Both cases render, so a row never shows a dead
+     pointer. */
+  function resolveTaskTitle(session) {
+    if (session.taskId) {
+      const task = tasks.find((t) => t.id === session.taskId);
+      if (task) return task.title || "";
+    }
+    return session.taskTitle || "";
+  }
+
+  function buildSessionEntry(s, withActions) {
     const isFocus = s.type === "focus";
-    const d = new Date(s.date);
+    const taskName = resolveTaskTitle(s);
+    /* The row shows when the block STARTED: that is how a student describes it,
+       and it is why `start` was added (plan §5.2, D7b). */
+    const d = new Date(s.start || s.date);
     const time = d.toLocaleTimeString("en-GB", {
       hour: "2-digit",
       minute: "2-digit",
@@ -5277,16 +6168,35 @@ document.addEventListener("DOMContentLoaded", function () {
       }),
     );
     const info = createSafeElement("div", { class: "session-entry-info" });
-    info.appendChild(
+    const titleRow = createSafeElement("span", { class: "session-entry-titlerow" });
+    titleRow.appendChild(
       createSafeElement(
         "span",
         { class: "session-entry-title" },
         sanitizeInput(title || UNSPECIFIED_LABEL),
       ),
     );
-    info.appendChild(
-      createSafeElement("span", { class: "session-entry-sub" }, dateStr),
+    if (s.origin === "manual") {
+      titleRow.appendChild(
+        createSafeElement("span", { class: "session-badge" }, "Added"),
+      );
+    }
+    info.appendChild(titleRow);
+    const subLine = createSafeElement(
+      "span",
+      { class: "session-entry-sub" },
+      dateStr,
     );
+    if (taskName) {
+      subLine.appendChild(
+        createSafeElement(
+          "span",
+          { class: "session-entry-task" },
+          ` · ${sanitizeInput(taskName)}`,
+        ),
+      );
+    }
+    info.appendChild(subLine);
     entry.appendChild(info);
     entry.appendChild(
       createSafeElement(
@@ -5295,7 +6205,40 @@ document.addEventListener("DOMContentLoaded", function () {
         fmtMinutes(s.duration),
       ),
     );
+
+    if (withActions) entry.appendChild(buildSessionActions(s, time));
     return entry;
+  }
+
+  /* Manual rows can be edited; timer rows cannot, because there is no entered
+     start to correct (D18). Both can be deleted, which is new in R1. */
+  function buildSessionActions(s, time) {
+    const actions = createSafeElement("div", { class: "session-entry-actions" });
+    const label = `${fmtMinutes(s.duration)} at ${time}`;
+
+    if (s.origin === "manual" && statisticsEnabled) {
+      const edit = createSafeElement("button", {
+        type: "button",
+        class: "session-row-btn",
+        "aria-label": `Edit session: ${label}`,
+        title: "Edit",
+      });
+      edit.innerHTML = ROW_GLYPH.edit;
+      edit.addEventListener("click", () => openManualSession(s));
+      actions.appendChild(edit);
+    }
+
+    const remove = createSafeElement("button", {
+      type: "button",
+      class: "session-row-btn session-row-btn-danger",
+      "aria-label": `Delete session: ${label}`,
+      title: "Delete",
+    });
+    remove.innerHTML = ROW_GLYPH.delete;
+    remove.addEventListener("click", () => deleteSessionRecord(s));
+    actions.appendChild(remove);
+
+    return actions;
   }
 
   function renderSessionLog(data) {
@@ -5326,7 +6269,9 @@ document.addEventListener("DOMContentLoaded", function () {
     sessionLogModal.setAttribute("aria-hidden", open ? "false" : "true");
   }
 
-  function openSessionLog() {
+  /* Repaints the log modal's body only, so an add/edit/delete can refresh it
+     without reopening the dialog. */
+  function renderSessionLogModal() {
     if (!sessionLogModal) return;
     const data = getFilteredStats(analyticsRange);
     const sessions = [...data.sessions].reverse();
@@ -5346,25 +6291,314 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     if (sessionLogList) {
       sessionLogList.innerHTML = "";
-      if (!sessions.length)
-        sessionLogList.appendChild(
+      if (!sessions.length) {
+        const empty = createSafeElement("div", { class: "sessionlog-empty" });
+        empty.appendChild(
           createSafeElement(
             "p",
             { class: "analytics-empty" },
             "No sessions yet",
           ),
         );
-      else
+        if (statisticsEnabled) {
+          const add = createSafeElement(
+            "button",
+            { type: "button", class: "manual-empty-btn" },
+            "Add your first session",
+          );
+          add.addEventListener("click", () => openManualSession());
+          empty.appendChild(add);
+        }
+        sessionLogList.appendChild(empty);
+      } else {
         sessions.forEach((s) =>
-          sessionLogList.appendChild(buildSessionEntry(s)),
+          sessionLogList.appendChild(buildSessionEntry(s, true)),
         );
+      }
     }
+  }
+
+  function openSessionLog() {
+    if (!sessionLogModal) return;
+    renderSessionLogModal();
     setSessionLogOpen(true);
   }
 
   function closeSessionLog() {
     setSessionLogOpen(false);
   }
+
+  function manualSessionMinutes() {
+    const minutes = Math.round((modes.focus || 1500) / 60);
+    return minutes > 0 ? minutes : 25;
+  }
+
+  function findDuplicateSession(value, exceptId) {
+    const startMs = Date.parse(value.start);
+    const subject = String(value.subject || "").trim();
+    return (
+      getStats().sessions.find((session) => {
+        if (!session || session.id === exceptId) return false;
+        if (session.type !== value.type) return false;
+        if (Number(session.duration) !== Number(value.duration)) return false;
+        if (String(session.subject || "").trim() !== subject) return false;
+        return Date.parse(session.start || session.date) === startMs;
+      }) || null
+    );
+  }
+
+  function saveManualSession(value) {
+    if (!statisticsEnabled)
+      return {
+        ok: false,
+        error:
+          "Statistics are off — turn them on in Settings to record sessions.",
+      };
+
+    try {
+      /* The dialog only carries the id; the title comes from the task itself,
+         so a typo or a stale form cannot invent a snapshot.
+         Three cases, and the third one matters: an id that no longer resolves
+         is left alone rather than cleared. The form shows such a task as
+         "(deleted)", and saving a duration edit must not quietly erase the
+         history that points at it. */
+      const task = value.taskId
+        ? tasks.find((t) => t.id === value.taskId)
+        : null;
+      const link = value.taskId
+        ? task
+          ? { taskId: task.id, taskTitle: task.title || null }
+          : {}
+        : { taskId: null, taskTitle: null };
+
+      if (value.id) {
+        const updated = PomoraData.updateSession(value.id, {
+          type: value.type,
+          duration: value.duration,
+          subject: value.subject || null,
+          start: value.start,
+          ...link,
+        });
+        if (!updated)
+          return {
+            ok: false,
+            error: "That session is no longer in your log.",
+          };
+      } else {
+        PomoraData.logSession(value.type, value.duration, {
+          subject: value.subject || null,
+          origin: "manual",
+          end: new Date(
+            Date.parse(value.start) + value.duration * 60000,
+          ).toISOString(),
+          ...link,
+        });
+      }
+    } catch (error) {
+      /* Quota or private mode: the store throws before it writes, so nothing
+         has changed. Say so instead of closing on a lost entry. */
+      return {
+        ok: false,
+        error: "That session could not be saved. Check that browser storage is available.",
+      };
+    }
+
+    refreshSessionViews();
+    refreshStudyPanel();
+    return { ok: true };
+  }
+
+  function deleteSessionRecord(session) {
+    const when = new Date(session.start || session.date).toLocaleTimeString(
+      "en-GB",
+      { hour: "2-digit", minute: "2-digit" },
+    );
+    showConfirm(
+      `Delete the ${fmtMinutes(session.duration)} session from ${when}?`,
+      "Delete",
+      {
+        detail:
+          "It is removed from your history and statistics. This cannot be undone.",
+      },
+    ).then((confirmed) => {
+      if (!confirmed) return;
+      try {
+        PomoraData.deleteSession(session.id);
+      } catch (error) {
+        showAlert("That session could not be deleted. Check that browser storage is available.");
+        return;
+      }
+      refreshSessionViews();
+    });
+  }
+
+  function refreshSessionViews() {
+    if (analyticsModal && analyticsModal.classList.contains("open"))
+      renderAnalytics();
+    if (sessionLogModal && sessionLogModal.classList.contains("open"))
+      renderSessionLogModal();
+    refreshStudyPanel();
+  }
+
+  function openManualSession(record) {
+    if (!statisticsEnabled) return;
+    if (typeof ManualSession === "undefined") return;
+    ManualSession.open(record || null);
+  }
+
+  function syncManualSessionEntryPoints() {
+    document
+      .querySelectorAll("[data-manual-session-entry]")
+      .forEach((button) => {
+        button.hidden = !statisticsEnabled;
+      });
+    const notice = document.getElementById("studyToolsStatsOff");
+    if (notice) notice.hidden = statisticsEnabled;
+  }
+
+  if (typeof ManualSession !== "undefined" && ManualSession.init) {
+    ManualSession.init({
+      canRecord: () => statisticsEnabled,
+      defaultMinutes: manualSessionMinutes,
+      tasks: () => tasks,
+      currentTaskId: () => linkedTaskId,
+      findDuplicate: findDuplicateSession,
+      confirm: showConfirm,
+      save: saveManualSession,
+    });
+
+    const logAddBtn = document.getElementById("sessionLogAddBtn");
+    if (logAddBtn)
+      logAddBtn.addEventListener("click", () => openManualSession());
+    const settingsAddBtn = document.getElementById("studyToolsAddSessionBtn");
+    if (settingsAddBtn)
+      settingsAddBtn.addEventListener("click", () => openManualSession());
+
+    syncManualSessionEntryPoints();
+  }
+
+  function icsFocusSessions() {
+    if (typeof PomoraData === "undefined") return [];
+    return PomoraData.getSessions().filter(
+      (session) => session && session.type === "focus",
+    );
+  }
+
+  function icsTasks() {
+    return tasks.filter((task) => task && String(task.title || "").trim());
+  }
+
+  function syncIcsExport() {
+    const sessionBtn = document.getElementById("icsSessionsBtn");
+    const taskBtn = document.getElementById("icsTasksBtn");
+    if (!sessionBtn && !taskBtn) return;
+
+    const sessions = icsFocusSessions();
+    const taskRows = icsTasks();
+    const sessionReady = statisticsEnabled && sessions.length > 0;
+    const taskReady = statisticsEnabled && taskRows.length > 0;
+    const paint = (button, hint, ready, count, emptyCopy) => {
+      if (!button) return;
+      button.disabled = !ready;
+      button.setAttribute("aria-disabled", ready ? "false" : "true");
+      if (!hint) return;
+      hint.hidden = !statisticsEnabled;
+      button.setAttribute("aria-describedby", statisticsEnabled ? hint.id : "studyToolsStatsOff");
+      hint.textContent = count
+        ? `${count} ${count === 1 ? "item" : "items"} ready to export`
+        : emptyCopy;
+    };
+
+    paint(
+      sessionBtn,
+      document.getElementById("icsSessionsHint"),
+      sessionReady,
+      sessions.length,
+      "No focus sessions to export yet",
+    );
+    paint(
+      taskBtn,
+      document.getElementById("icsTasksHint"),
+      taskReady,
+      taskRows.length,
+      "No tasks to export yet",
+    );
+  }
+
+  /** Use a Blob so long exports do not depend on navigation URL limits. */
+  function downloadIcs(text, fileName) {
+    downloadBlob(new Blob([text], { type: "text/calendar;charset=utf-8" }), fileName);
+  }
+
+  function downloadBlob(blob, fileName) {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    /* Revoking immediately cancels the download in some browsers; the URL is
+       harmless for as long as it lives. */
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  function exportIcs(kind) {
+    if (!statisticsEnabled) return;
+    if (typeof PomoraIcs === "undefined") return;
+
+    if (kind === "sessions") {
+      const sessions = icsFocusSessions();
+      if (!sessions.length) return;
+      downloadIcs(
+        PomoraIcs.buildSessions(sessions),
+        PomoraIcs.fileName("sessions"),
+      );
+      return;
+    }
+
+    const taskRows = icsTasks();
+    if (!taskRows.length) return;
+    downloadIcs(PomoraIcs.buildTasks(taskRows), PomoraIcs.fileName("tasks"));
+  }
+
+  StudyGoals.init();
+  const googleCalendar = GoogleCalendar.init(PlannerCalendar);
+  const outlookCalendar = typeof OutlookCalendar !== "undefined" ? OutlookCalendar.init(PlannerCalendar) : null;
+  const syncGoogleCalendar = googleCalendar?.syncRange;
+
+  if (typeof PlannerCalendar !== "undefined" && PlannerCalendar.init) {
+    PlannerCalendar.init({
+      download: downloadIcs,
+      confirm: showConfirm,
+      subjects: knownSubjects,
+      subjectColor: subjectColor,
+      onRange: (start, end) => {
+        syncGoogleCalendar?.(start, end);
+        outlookCalendar?.syncRange(start, end);
+      },
+      google: googleCalendar,
+      providers: { google: googleCalendar, outlook: outlookCalendar },
+      planning: {
+        tasks: getTasks,
+        openTask: openTaskPopup,
+        examEventId: StudyGoals.examEventId,
+        providerChanged: refreshStudyPanel,
+        eventsChanged() {
+          refreshStudyPanel();
+          StudyPanel.refreshExamEvents();
+        },
+      },
+    });
+  }
+
+  const icsSessionsBtn = document.getElementById("icsSessionsBtn");
+  if (icsSessionsBtn)
+    icsSessionsBtn.addEventListener("click", () => exportIcs("sessions"));
+  const icsTasksBtn = document.getElementById("icsTasksBtn");
+  if (icsTasksBtn)
+    icsTasksBtn.addEventListener("click", () => exportIcs("tasks"));
 
   function openAnalytics() {
     if (themeModal) themeModal.classList.remove("open");
@@ -5416,7 +6650,7 @@ document.addEventListener("DOMContentLoaded", function () {
     patternHeatBtn.addEventListener("click", () => {
       statsPatternView = "heat";
       try {
-        localStorage.setItem("statsPatternView", "heat");
+        PomoraStorage.writePreference("statsPatternView", "heat");
       } catch (e) {}
       renderAnalytics();
     });
@@ -5424,7 +6658,7 @@ document.addEventListener("DOMContentLoaded", function () {
     patternRhythmBtn.addEventListener("click", () => {
       statsPatternView = "rhythm";
       try {
-        localStorage.setItem("statsPatternView", "rhythm");
+        PomoraStorage.writePreference("statsPatternView", "rhythm");
       } catch (e) {}
       renderAnalytics();
     });
@@ -5442,31 +6676,61 @@ document.addEventListener("DOMContentLoaded", function () {
         detail: "This cannot be undone.",
       }).then(function (result) {
           if (result) {
-            resetStats();
-            renderAnalytics();
+            try {
+              resetStats();
+              pendingSessions.length = 0;
+              window.removeEventListener("beforeunload", warnUnsavedSessions);
+              refreshSessionViews();
+              refreshStudyPanel();
+            } catch {
+              reportStorageError("Study history could not be reset. Check that browser storage is available.");
+            }
           }
         },
       );
     });
 
+  const CSV_TEXT_HEADER = "Pomora CSV text v1";
+  const CSV_TEXT_PREFIX = "Text: ";
+  const MAX_CSV_BYTES = 10 * 1024 * 1024;
+
+  function encodeCSVText(value) {
+    const text = String(value);
+    // A visible, non-formula prefix survives a spreadsheet saving the CSV again.
+    return text.startsWith(CSV_TEXT_PREFIX) || /^[\s'=+@＝＋－＠-]|\s$|[\u0000-\u001f]/u.test(text)
+      ? CSV_TEXT_PREFIX + JSON.stringify(text)
+      : text;
+  }
+
+  function decodeCSVText(value) {
+    if (!value.startsWith(CSV_TEXT_PREFIX)) return value;
+    try {
+      const text = JSON.parse(value.slice(CSV_TEXT_PREFIX.length));
+      return typeof text === "string" ? text : value;
+    } catch {
+      return value;
+    }
+  }
+
   if (statsExportBtn)
     statsExportBtn.addEventListener("click", () => {
-      const stats = getStats();
-      const rows = [["Type", "Subject", "Duration (min)", "Date"]];
-      stats.sessions.forEach((s) => {
-        rows.push([s.type, s.subject || "", s.duration, s.date]);
-      });
-      const csv = rows
+      const rows = getStats().sessions.map((s) =>
+        [s.type, s.subject || "", s.duration, s.date].map(encodeCSVText),
+      );
+      const encoded = rows.some((row) => row.some((value) => value.startsWith(CSV_TEXT_PREFIX)));
+      const header = ["Type", "Subject", "Duration (min)", "Date"];
+      if (encoded) {
+        header.unshift(CSV_TEXT_HEADER);
+        rows.forEach((row) => row.unshift(""));
+      }
+      const csv = [header, ...rows]
         .map((row) =>
           row
             .map((value) => `"${String(value).replace(/"/g, '""')}"`)
             .join(","),
         )
         .join("\n");
-      const a = document.createElement("a");
-      a.href = "data:text/csv," + encodeURIComponent(csv);
-      a.download = "study-sessions.csv";
-      a.click();
+      downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), "study-sessions.csv");
     });
 
   function parseCSVLine(line) {
@@ -5510,7 +6774,12 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function importStatsCSV(file) {
+    if (file.size > MAX_CSV_BYTES) {
+      showAlert("The CSV exceeds the 10 MB file limit.");
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => showAlert("The CSV file could not be read. Try choosing it again.");
     reader.onload = () => {
       const lines = String(reader.result || "")
         .split(/\r?\n/)
@@ -5522,6 +6791,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const header = parseCSVLine(lines[0]).map((value) =>
         value.replace(/^\uFEFF/, "").toLowerCase(),
       );
+      const encoded = header[0] === CSV_TEXT_HEADER.toLowerCase();
       const typeIndex = header.indexOf("type");
       const subjectIndex = header.indexOf("subject");
       const durationIndex = header.indexOf("duration (min)");
@@ -5531,7 +6801,8 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
       const imported = lines.slice(1).reduce((sessions, line) => {
-        const values = parseCSVLine(line);
+        const cells = parseCSVLine(line);
+        const values = encoded ? cells.map(decodeCSVText) : cells;
         const duration = Number(values[durationIndex]);
         const date = parseImportedDate(values, dateIndex);
         if (
@@ -5547,6 +6818,7 @@ document.addEventListener("DOMContentLoaded", function () {
           duration,
           subject: subjectIndex >= 0 ? values[subjectIndex] || null : null,
           date: date.toISOString(),
+          origin: "import",
         });
         return sessions;
       }, []);
@@ -5554,16 +6826,14 @@ document.addEventListener("DOMContentLoaded", function () {
         showAlert("No valid sessions were found in the CSV file.");
         return;
       }
-      const stats = getStats();
-      stats.sessions = stats.sessions.concat(imported);
-      stats.totalStudyTime = stats.sessions
-        .filter((s) => s.type === "focus")
-        .reduce((total, s) => total + s.duration, 0);
-      stats.totalBreakTime = stats.sessions
-        .filter((s) => s.type !== "focus")
-        .reduce((total, s) => total + s.duration, 0);
-      stats.subjectTime = subjectTotals(stats.sessions);
-      saveStats(stats);
+      try {
+        const stats = PomoraData.getStats(true);
+        stats.sessions = stats.sessions.concat(imported);
+        saveStats(stats);
+      } catch {
+        reportStorageError("Sessions could not be imported. Your CSV and previous history were kept. Check browser storage and try again.");
+        return;
+      }
       renderAnalytics();
       updateStatsDisplay();
 
@@ -5630,6 +6900,325 @@ document.addEventListener("DOMContentLoaded", function () {
         }
       }
     });
+  }
+
+  /* ── Shortcuts and distraction-free mode (R2, F3) ───────────────────────
+     focus-mode.js owns the guard, the DF state and the auto-hide timer; the
+     three actions stay here, where the timer is. `Space` and `R` press the
+     same buttons a finger would, so they inherit whatever those buttons do —
+     including any confirmation a later change adds to reset. In stopwatch mode
+     the visible pair is `#swStartBtn`/`#swResetBtn`, so the shortcut follows
+     the mode instead of the pomodoro buttons that are display:none. */
+  function timerSectionInStopwatchMode() {
+    const section = document.getElementById("timerSection");
+    return Boolean(section && section.classList.contains("sw-hidden"));
+  }
+
+  function pressStartButton() {
+    const button = timerSectionInStopwatchMode()
+      ? document.getElementById("swStartBtn")
+      : startBtn;
+    if (button && !button.disabled) button.click();
+  }
+
+  function pressResetButton() {
+    const button = timerSectionInStopwatchMode()
+      ? document.getElementById("swResetBtn")
+      : resetBtn;
+    if (button && !button.disabled) button.click();
+  }
+
+  if (typeof FocusMode !== "undefined") {
+    FocusMode.init({
+      isOverlayOpen: () => Boolean(topmostOverlayId() || document.querySelector(".confirm-backdrop:not(.closing)")),
+      onStartPause: pressStartButton,
+      onReset: pressResetButton,
+      onShortcutChange: () => {
+        if (typeof StudyPanel !== "undefined") StudyPanel.refreshFocus();
+      },
+      /* DF is entered from four places — `D`, either action-row toggle, the
+         settings switch and the panel's own Focus row — and left from the two
+         allowed ones. The panel reads the value rather than tracking it, so
+         this is the only notification it needs. Fires during FocusMode.init
+         too, before the panel is initialised: `refreshFocus` is safe there. */
+      onChange: () => {
+        if (typeof StudyPanel !== "undefined" && StudyPanel.refreshFocus)
+          StudyPanel.refreshFocus();
+      },
+      /* `T` folds the study tools column, as it did before `N` opened the notes
+         widget. A disabled column is not a toggle waiting to happen, so the hook
+         reports "did nothing" and the key stays free. */
+      onToggleTools: () => {
+        if (typeof StudyPanel === "undefined" || !StudyPanel.toggle) return false;
+        if (!StudyPanel.isEnabled || !StudyPanel.isEnabled()) return false;
+        StudyPanel.toggle();
+        return true;
+      },
+      /* `N` (2.3): the notes widget, wherever focus sits. The widget is part of
+         the DF allowlist, so it works in both modes; the hook returns whether it
+         acted, so an absent module does not swallow the key. */
+      onToggleNotes: () => {
+        if (typeof Scratchpad === "undefined" || !Scratchpad.toggle) return false;
+        if (typeof Widgets === "undefined") return false;
+        return Scratchpad.toggle();
+      },
+    });
+  }
+
+  /* ── Study tools panel (R5, F7) ─────────────────────────────────────────
+     study-panel.js owns the panel; this is the one handle the rest of the page
+     talks to (D41), so a later feature — the `T` key, the scratchpad, a manual
+     session started from the panel — adds no global of its own. It is set here
+     rather than inside the module so the timer page stays the place that
+     decides what is published. */
+  /* The panel's entire view of the task list and the session log arrives
+     through this object, so there is one reader of `tasks` / `PomoraData` and a
+     second copy of the data can never disagree with the planner (A33). */
+  /** A local calendar day as `YYYY-MM-DD` — the shape a date input and the
+   *  exam store both speak. `toISOString` is not used on purpose: it answers in
+   *  UTC, so an evening on the 5th can come back as the 6th. */
+  function localDayKey(date) {
+    const d = new Date(date);
+    return `${String(d.getFullYear()).padStart(4, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function studyPlan() {
+    const plan = StudyGoals.all();
+    if (plan.exam?.eventId) {
+      const event = PlannerCalendar.events().find((entry) => entry.id === plan.exam.eventId);
+      if (event) plan.exam.date = event.date;
+      else plan.exam.missingEvent = true;
+    }
+    return plan;
+  }
+
+  const studyPanelBridge = {
+    snapshot() {
+      const now = new Date();
+      const weekStart = startOfWeek(now);
+      const sessions = PomoraData.getSessions();
+      const logged = PomoraData.taskMinutes(sessions);
+      const { today, week } = StatsMetrics.focusProgress(sessions, now, weekStart);
+      return {
+        linkedId: linkedTaskId,
+        canRecord: statisticsEnabled,
+        today,
+        goals: studyPlan(),
+        week: { start: localDayKey(weekStart), ...week },
+        tasks: tasks.map((task) => ({
+          id: task.id,
+          title: task.title || "Untitled",
+          subject: task.subject || "",
+          status: task.status,
+          minutes: logged[task.id] || 0,
+          /* The drawer's remaining facts (3.4). Sent, not formatted: the panel
+             decides what a fact looks like, and an empty string is a fact
+             too — nothing planned, no date. */
+          estimate: task.estimate || "",
+          dueDate: task.dueDate || "",
+        })),
+      };
+    },
+    subjects: () => knownSubjects(),
+    currentSubject: () => currentSubject,
+    formatMinutes: (minutes) => formatStudyMinutes(minutes),
+    goals: studyPlan,
+    examEvents: PlannerCalendar.events,
+    setExam: (exam) => {
+      if (exam?.eventId) {
+        const event = PlannerCalendar.events().find((entry) => entry.id === exam.eventId);
+        if (!event) {
+          reportStorageError("The selected calendar event is unavailable. Choose another event or use a standalone date.");
+          return false;
+        }
+        exam = { ...exam, date: event.date };
+      }
+      if (StudyGoals.setExam(exam)) {
+        PlannerCalendar.refreshPlanning();
+        return true;
+      }
+      reportStorageError("The exam date could not be saved. Check that browser storage is available.");
+      return false;
+    },
+    createExamEvent(exam) {
+      const result = PlannerCalendar.createExamEvent(exam, (event) =>
+        StudyGoals.setExam({ ...exam, date: event.date, eventId: event.id }),
+      );
+      if (result.error) reportStorageError(result.error);
+      PlannerCalendar.refreshPlanning();
+      return result;
+    },
+    setTarget: (subject, minutes) => {
+      if (StudyGoals.setTarget(subject, minutes)) return true;
+      reportStorageError("The weekly target could not be saved. Check that browser storage is available.");
+      return false;
+    },
+    daysUntil: (dateISO) =>
+      typeof StudyGoals !== "undefined" ? StudyGoals.daysUntil(dateISO) : null,
+    link: (taskId) => setLinkedTask(taskId),
+    start: startTaskSession,
+    complete: (taskId) => updateTaskStatus(taskId),
+    addTask: () => openTaskPopup(),
+    addTaskTitle: (title, extra) => addTaskTitle(title, extra),
+    /* F3's state and shortcut preferences, read-only except for the one setter
+       the settings switch also uses. The panel must not read `pomoraDf`
+       itself: two readers is how the two switches start disagreeing. */
+    focus: {
+      isOn: () => (typeof FocusMode !== "undefined" ? FocusMode.isOn() : false),
+      setOn: (next) => {
+        if (typeof FocusMode !== "undefined") FocusMode.setOn(next);
+      },
+      keyHint: (action) => typeof FocusMode !== "undefined" ? FocusMode.keyHint(action) : "",
+    },
+    /* F5's state, reached the same way as DF: the panel reads the engine and
+       asks it to change; it never reads or writes `pomoraAudioPrefs`. */
+    audio: () =>
+      typeof AmbientAudio !== "undefined" ? AmbientAudio.state() : null,
+    setAudioEnabled: (next) => {
+      if (typeof AmbientAudio === "undefined") return;
+      AmbientAudio.unlock();
+      AmbientAudio.setEnabled(next);
+    },
+    setAudioVolume: (next) => {
+      if (typeof AmbientAudio !== "undefined") AmbientAudio.setVolume(next);
+    },
+    audioPick: (noise) => {
+      if (typeof AmbientAudio === "undefined") return;
+      AmbientAudio.unlock();
+      AmbientAudio.setSource("noise");
+      AmbientAudio.setNoise(noise);
+      AmbientAudio.setEnabled(true);
+      const next = AmbientAudio.state();
+      if (next.phase === "focus" && !next.playing) AmbientAudio.toggle();
+    },
+    audioCatalogue: () =>
+      typeof AmbientAudio !== "undefined" && typeof AmbientAudio.ambience === "function"
+        ? AmbientAudio.ambience()
+        : [],
+    audioPickAmbience: (id) => {
+      if (typeof AmbientAudio === "undefined") return;
+      AmbientAudio.unlock();
+      const picking = AmbientAudio.setAmbience(id);
+      if (!picking || typeof picking.then !== "function") return;
+      picking.then(() => {
+        const next = AmbientAudio.state();
+        if (next.phase === "focus" && !next.playing) AmbientAudio.toggle();
+      });
+    },
+    audioPickFile: () => {
+      if (typeof AmbientAudio === "undefined") return;
+      if (AmbientAudio.state().hasFile) {
+        AmbientAudio.unlock();
+        AmbientAudio.setSource("file");
+        AmbientAudio.setEnabled(true);
+        const next = AmbientAudio.state();
+        if (next.phase === "focus" && !next.playing) AmbientAudio.toggle();
+        return;
+      }
+      const input = document.getElementById("audioFileInput");
+      if (input) input.click();
+    },
+    /* No `unlock()` first: unlock syncs, which *starts* the sound, and the
+       toggle that follows would immediately pause it — a click that does
+       nothing. `toggle()` unlocks on its own. */
+    audioToggle: () => {
+      if (typeof AmbientAudio === "undefined") return;
+      AmbientAudio.toggle();
+    },
+    audioVolume: (next) => {
+      if (typeof AmbientAudio !== "undefined") AmbientAudio.setVolume(next);
+    },
+    audioLoadFile: (file) => {
+      if (typeof AmbientAudio === "undefined") return;
+      AmbientAudio.loadFile(file);
+    },
+    overlays: () => OVERLAY_IDS.slice(),
+    overlayOpen: () => Boolean(topmostOverlayId()),
+  };
+
+  if (typeof StudyPanel !== "undefined") {
+    StudyToday.init({
+      snapshot: studyPanelBridge.snapshot,
+      calendarEntries: PlannerCalendar.allEvents,
+      todayDate: PlannerCalendar.todayISO,
+      syncCalendar: syncGoogleCalendar,
+      formatMinutes: formatStudyMinutes,
+      start: startTaskSession,
+      openTask: openTaskPopup,
+      openPlanner: () => plannerBtn.click(),
+    });
+    StudyPanel.init(studyPanelBridge);
+    window.PomoraStudy = StudyPanel;
+  }
+
+  syncIcsExport();
+
+  function paintAudio(state) {
+    if (!state) return;
+    document.body.classList.toggle(
+      "audio-active",
+      Boolean(state.enabled && state.source !== "none"),
+    );
+    if (typeof StudyPanel !== "undefined" && StudyPanel.refreshAudio) {
+      StudyPanel.refreshAudio();
+    }
+  }
+
+  if (typeof AmbientAudio !== "undefined") {
+    audioPaintReady = true;
+    AmbientAudio.init({ onChange: paintAudio });
+    paintAudio(AmbientAudio.state());
+  }
+
+  if (typeof Scratchpad !== "undefined") {
+    Scratchpad.init({ confirm: showConfirm });
+    StudyNotes.init({ confirm: showConfirm, tasks: getTasks, subjects: knownSubjects });
+  }
+
+  WorkspaceBackup.init({
+    confirm: showMiniPopup,
+    download: downloadBlob,
+    flush() {
+      if (!flushPendingSessions() || !Scratchpad.flush()) {
+        throw new Error("Some study time or notes could not be saved. Try again when browser storage is available.");
+      }
+      if (AmbientAudio.isFileChangePending() || ThemeEngine.isMediaWritePending()) {
+        throw new Error("An uploaded file is still being processed. Try again in a moment.");
+      }
+    },
+    canRestore() {
+      if (StudyNotes.hasDraft()) throw new Error("Save or discard the open note draft before restoring.");
+      if (running || pausedRemainingMs !== null || window.getStopwatchMs?.() > 0) {
+        throw new Error("Finish or reset your current timer or stopwatch session before restoring.");
+      }
+      if (pipOpening) throw new Error("Wait for Picture-in-Picture to open before restoring.");
+      closePiP();
+      clearTimeout(phaseTransition);
+    },
+  });
+
+  syncAudioPhase();
+
+  /* Test-only surface (study-tools plan decision D21). Defined only when the
+     page is opened with ?test=1, so the Puppeteer harness can reach a real
+     session completion without waiting through a full block. Normal use never
+     defines this object. */
+  if (new URLSearchParams(window.location.search).get("test") === "1") {
+    window.__pomoraTest = {
+      setRemaining(seconds) {
+        endTime = Date.now() + Math.max(0, Number(seconds) || 0) * 1000;
+        updateTimerDisplay();
+        return remaining;
+      },
+      completeSession() {
+        endTime = Date.now() - 1000;
+        updateTimerDisplay();
+        return getStats().sessions.length;
+      },
+      running() {
+        return running;
+      },
+    };
   }
 });
 

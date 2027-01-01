@@ -1,10 +1,17 @@
-<div class="advanced-settings-modal" id="advancedSettingsModal">
+<div
+  class="advanced-settings-modal"
+  id="advancedSettingsModal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="advancedSettingsTitle"
+  data-initial-focus="#advancedSettingsCloseBtn"
+>
   <div class="advanced-settings-backdrop" id="advancedSettingsBackdrop"></div>
   <div class="advanced-settings-panel">
     <div class="advanced-settings-header">
       <div>
         <p class="advanced-settings-eyebrow">Settings</p>
-        <h2 class="advanced-settings-title">Expanded Settings</h2>
+        <h2 class="advanced-settings-title" id="advancedSettingsTitle">Expanded Settings</h2>
       </div>
       <button
         class="advanced-settings-close"
@@ -18,13 +25,40 @@
 
     <div class="fs-tab-container">
       <div class="fs-tabs-sidebar">
-        <button class="fs-tab-btn active" data-tab="general">
+        <button
+          class="fs-tab-btn active"
+          type="button"
+          data-tab="general"
+          aria-controls="tab-general"
+          aria-pressed="true"
+        >
           <i class="fas fa-sliders-h"></i> General
         </button>
-        <button class="fs-tab-btn" data-tab="theme">
+        <button
+          class="fs-tab-btn"
+          type="button"
+          data-tab="theme"
+          aria-controls="tab-theme"
+          aria-pressed="false"
+        >
           <i class="fas fa-palette"></i> Theme
         </button>
-        <button class="fs-tab-btn" data-tab="extras">
+        <button
+          class="fs-tab-btn"
+          type="button"
+          data-tab="study"
+          aria-controls="tab-study"
+          aria-pressed="false"
+        >
+          <i class="fas fa-book-open"></i> Study tools
+        </button>
+        <button
+          class="fs-tab-btn"
+          type="button"
+          data-tab="extras"
+          aria-controls="tab-extras"
+          aria-pressed="false"
+        >
           <i class="fas fa-star"></i> Extras
         </button>
       </div>
@@ -81,6 +115,22 @@
             >
               <option value="pomodoro">Pomodoro</option>
               <option value="stopwatch">Stopwatch</option>
+            </select>
+          </div>
+
+          <div class="fs-card">
+            <p class="fs-card-label" id="calendarLayoutLabel">Calendar layout</p>
+            <div class="fs-mode-tiles" id="plannerCalendarChoices" role="group" aria-labelledby="calendarLayoutLabel">
+              <button type="button" class="fs-mode-tile active" data-calendar-layout="month" aria-pressed="true">
+                <span class="fs-mode-txt"><b>Month view</b><em>See your month at a glance</em></span>
+              </button>
+              <button type="button" class="fs-mode-tile" data-calendar-layout="agenda" aria-pressed="false">
+                <span class="fs-mode-txt"><b>Upcoming events</b><em>Focus on what's next</em></span>
+              </button>
+            </div>
+            <select id="plannerCalendarLayout" hidden>
+              <option value="month">Month view</option>
+              <option value="agenda">Upcoming events</option>
             </select>
           </div>
 
@@ -589,6 +639,187 @@
           </div>
           </div>
 
+        <div class="fs-tab-content" id="tab-study">
+          <div class="fs-card">
+            <p class="fs-card-label">Study tools</p>
+            <label class="fs-toggle-row">
+              <div class="fs-toggle-info">
+                <span class="fs-toggle-name">Show the Study tools tray</span>
+                <span class="fs-toggle-desc">Keep tasks, sound and notes beside the timer.</span>
+              </div>
+              <div class="fs-toggle-wrap">
+                <input
+                  type="checkbox"
+                  id="studyPanelEnableToggle"
+                  class="fs-toggle-input"
+                  checked
+                />
+                <div class="fs-toggle-thumb"></div>
+              </div>
+            </label>
+          </div>
+
+          <div class="fs-card">
+            <p class="fs-card-label">Distraction-free mode</p>
+            <label class="fs-toggle-row">
+              <div class="fs-toggle-info">
+                <span class="fs-toggle-name">Enable distraction-free mode</span>
+                <span class="fs-toggle-desc">Keep the timer and any open notes in view.</span>
+              </div>
+              <div class="fs-toggle-wrap">
+                <input
+                  type="checkbox"
+                  id="dfModeToggle"
+                  class="fs-toggle-input"
+                />
+                <div class="fs-toggle-thumb"></div>
+              </div>
+            </label>
+
+            <label class="fs-toggle-row df-desktop-only">
+              <div class="fs-toggle-info">
+                <span class="fs-toggle-name">Hide timer controls when idle</span>
+                <span class="fs-toggle-desc">In distraction-free mode, move or press a key to show them again.</span>
+              </div>
+              <div class="fs-toggle-wrap">
+                <input
+                  type="checkbox"
+                  id="dfAutoHideToggle"
+                  class="fs-toggle-input"
+                />
+                <div class="fs-toggle-thumb"></div>
+              </div>
+            </label>
+
+            <div id="dfAutoHideSliderRow" hidden class="df-desktop-only">
+              <label class="fs-range-label" for="dfAutoHideSeconds"
+                >After <span id="dfAutoHideValue">10s</span> with no
+                activity</label
+              >
+              <input
+                type="range"
+                id="dfAutoHideSeconds"
+                class="fs-range"
+                min="3"
+                max="60"
+                step="1"
+                value="10"
+              />
+            </div>
+
+            <p class="fs-hint df-mobile-note" style="margin: 10px 0 0 0">
+              Timer controls stay visible on small screens.
+            </p>
+          </div>
+
+          <div class="fs-card" id="fsKeysCard">
+            <p class="fs-card-label">Keyboard shortcuts</p>
+            <div class="fs-toggle-row">
+              <span class="fs-toggle-name" id="scName-space"><label for="scSpaceToggle">Start or pause timer</label></span>
+              <div class="fs-toggle-suffix">
+                <button type="button" class="fs-key-btn" data-shortcut="space">
+                  <kbd>Space</kbd>
+                </button>
+                <label class="fs-toggle-wrap">
+                  <input type="checkbox" id="scSpaceToggle" class="fs-toggle-input" aria-labelledby="scName-space" checked />
+                  <span class="fs-toggle-thumb"></span>
+                </label>
+              </div>
+            </div>
+            <div class="fs-toggle-row">
+              <span class="fs-toggle-name" id="scName-reset"><label for="scResetToggle">Reset timer</label></span>
+              <div class="fs-toggle-suffix">
+                <button type="button" class="fs-key-btn" data-shortcut="reset">
+                  <kbd>R</kbd>
+                </button>
+                <label class="fs-toggle-wrap">
+                  <input type="checkbox" id="scResetToggle" class="fs-toggle-input" aria-labelledby="scName-reset" checked />
+                  <span class="fs-toggle-thumb"></span>
+                </label>
+              </div>
+            </div>
+            <div class="fs-toggle-row">
+              <span class="fs-toggle-name" id="scName-df"><label for="scDfToggle">Toggle distraction-free mode</label></span>
+              <div class="fs-toggle-suffix">
+                <button type="button" class="fs-key-btn" data-shortcut="df">
+                  <kbd>D</kbd>
+                </button>
+                <label class="fs-toggle-wrap">
+                  <input type="checkbox" id="scDfToggle" class="fs-toggle-input" aria-labelledby="scName-df" checked />
+                  <span class="fs-toggle-thumb"></span>
+                </label>
+              </div>
+            </div>
+            <div class="fs-toggle-row">
+              <span class="fs-toggle-name" id="scName-notes"><label for="scNotesToggle">Open or close notes</label></span>
+              <div class="fs-toggle-suffix">
+                <button type="button" class="fs-key-btn" data-shortcut="notes">
+                  <kbd>N</kbd>
+                </button>
+                <label class="fs-toggle-wrap">
+                  <input type="checkbox" id="scNotesToggle" class="fs-toggle-input" aria-labelledby="scName-notes" checked />
+                  <span class="fs-toggle-thumb"></span>
+                </label>
+              </div>
+            </div>
+            <div class="fs-toggle-row">
+              <span class="fs-toggle-name" id="scName-tools"><label for="scToolsToggle">Expand or minimise the tray</label></span>
+              <div class="fs-toggle-suffix">
+                <button type="button" class="fs-key-btn" data-shortcut="tools">
+                  <kbd>T</kbd>
+                </button>
+                <label class="fs-toggle-wrap">
+                  <input type="checkbox" id="scToolsToggle" class="fs-toggle-input" aria-labelledby="scName-tools" checked />
+                  <span class="fs-toggle-thumb"></span>
+                </label>
+              </div>
+            </div>
+            <div class="fs-shortcut-footer">
+              <p id="scStatus" class="fs-hint" role="status"></p>
+              <button type="button" id="scResetBindings" class="fs-action-btn">Reset shortcuts</button>
+            </div>
+          </div>
+
+          <div class="fs-card" id="fsStudyLogCard">
+            <p class="fs-card-label">Study log</p>
+            <button
+              type="button"
+              id="studyToolsAddSessionBtn"
+              class="fs-action-btn"
+              data-manual-session-entry
+            >
+              Log a session manually
+            </button>
+            <div class="fs-study-exports">
+              <div>
+                <button
+                  type="button"
+                  id="icsSessionsBtn"
+                  class="fs-action-btn"
+                  aria-describedby="icsSessionsHint"
+                >
+                  Export sessions (.ics)
+                </button>
+                <p class="fs-hint" id="icsSessionsHint" aria-live="polite">No focus sessions to export yet</p>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  id="icsTasksBtn"
+                  class="fs-action-btn"
+                  aria-describedby="icsTasksHint"
+                >
+                  Export tasks (.ics)
+                </button>
+                <p class="fs-hint" id="icsTasksHint" aria-live="polite">No tasks to export yet</p>
+              </div>
+            </div>
+            <p class="fs-hint" id="studyToolsStatsOff" hidden>
+              To log sessions or export sessions and tasks, enable Track statistics in Extras.
+            </p>
+          </div>
+        </div>
+
         <div class="fs-tab-content" id="tab-extras">
           <div class="fs-card">
             <p class="fs-card-label">Analytics</p>
@@ -716,6 +947,32 @@
           </div>
 
           <div class="fs-card">
+            <p class="fs-card-label" id="workspaceBackupLabel">Workspace backup</p>
+            <p class="fs-hint" id="workspaceBackupHelp">
+              A JSON backup includes saved tasks, session history and links, calendar events,
+              goals, notes, themes, preferences and uploaded audio and backgrounds.
+              CSV exports only study history.
+            </p>
+            <p class="fs-hint">
+              Google Calendar connections and events from Google stay out of the file.
+              Pomora asks before leaving out background URLs that could contain credentials.
+              The file limit is 256 MB.
+            </p>
+            <p class="fs-hint" id="workspaceRestoreHelp">
+              Choose a Pomora JSON backup to review its contents. If you confirm,
+              it replaces the workspace in this browser.
+            </p>
+            <div class="fs-actions-row" role="group" aria-labelledby="workspaceBackupLabel">
+              <button type="button" class="fs-action-btn" id="workspaceBackupBtn"
+                      aria-describedby="workspaceBackupHelp">Download backup</button>
+              <button type="button" class="fs-action-btn" id="workspaceRestoreBtn"
+                      aria-describedby="workspaceRestoreHelp">Restore from file</button>
+              <input type="file" id="workspaceBackupFile" accept=".json,application/json" hidden>
+            </div>
+            <p class="fs-hint" id="workspaceBackupStatus" role="status"></p>
+          </div>
+
+          <div class="fs-card">
             <p class="fs-card-label">Reset All Settings</p>
             <p class="fs-hint" style="margin: 0">
               Puts every saved preference on this device back to its default:
@@ -738,6 +995,9 @@
             <p class="fs-hint" style="margin: 8px 0 0 0; opacity: 0.6">
               Simple Pomodoro timer to track and improve your study sessions.
               Built with ❤️ by <a href="https://omairr.is-a.dev/">omairr</a>
+            </p>
+            <p class="fs-hint" style="margin: 8px 0 0">
+              <a href="{{ '/privacy/' | relative_url }}" style="display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-decoration: underline">Privacy</a>
             </p>
           </div>
         </div>

@@ -43,7 +43,24 @@ validation-report.json
 
 # Folders to ignore
 node_modules
-scripts
 .bundle/
-lab/
 /graft/
+.vercel
+
+# AI / design artifacts — kept locally under lab/, never committed
+/lab/
+/prototypes/
+/mockups/
+/mockup-review/
+/screenshots/
+/tests/
+/docs/
+/scripts/
+CUTOVER-HANDOFF-*.md
+.tmpdbg/
+
+# Local API credentials (never commit these)
+.freesound-key
+.env
+.env.*
+.audio-audit/

@@ -1,4 +1,3 @@
-// Theme engine handles custom themes and scene state.
 const ThemeEngine = (() => {
   const STORAGE_KEY_CUSTOM = "customThemes";
   const STORAGE_KEY_ACTIVE = "activeCustomThemeId";
@@ -7,8 +6,10 @@ const ThemeEngine = (() => {
   const DB_NAME = "pomora-theme-media";
   const DB_VERSION = 1;
   const DB_STORE = "mediaFiles";
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const _mediaUrlCache = new Map();
-  const _pendingUploads = new Map();
+  const _draftMedia = new Map();
+  let pendingMediaWrites = 0;
 
   const CSS_VAR_MAP = {
     accent: "--th-accent",
@@ -76,6 +77,10 @@ const ThemeEngine = (() => {
   }
 
   function _showNotice(message, type = "info", timeout = 3600) {
+    if (window.PomoraNotice) {
+      window.PomoraNotice.show({ message, type, timeout });
+      return;
+    }
     let root = document.getElementById("teToastRoot");
     if (!root) {
       root = document.createElement("div");
@@ -125,19 +130,51 @@ const ThemeEngine = (() => {
       '<svg class="uo-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" /></svg>',
   };
 
-  function _closeMini(backdrop) {
-    if (!backdrop || backdrop.classList.contains("closing")) return;
-    backdrop.classList.add("closing");
-    const reduced =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
-      backdrop.remove();
-      return;
+  function _openMini(dialog, card, initialFocus) {
+    dialog.className = "te-confirm-backdrop";
+    const title = card.querySelector(".te-confirm-title");
+    title.id = "theme-mini-title";
+    dialog.setAttribute("aria-labelledby", title.id);
+    const detail = card.querySelector(".te-confirm-body");
+    if (detail) {
+      detail.id = "theme-mini-detail";
+      dialog.setAttribute("aria-describedby", detail.id);
     }
-    setTimeout(function () {
-      backdrop.remove();
-    }, 180);
+
+    const close = () => _closeMini(dialog);
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      close();
+    });
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) close();
+    });
+    dialog.addEventListener("keydown", (event) => {
+      // Keep the app's Escape handler and timer shortcuts out of the dialog.
+      event.stopPropagation();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const controls = card.querySelectorAll("button, input, textarea");
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (document.activeElement !== (event.shiftKey ? first : last)) return;
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    });
+
+    initialFocus.autofocus = true;
+    dialog.appendChild(card);
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  }
+
+  function _closeMini(dialog) {
+    dialog.close();
+    dialog.remove();
   }
 
   function _miniHeader(card, title, onClose, tile) {
@@ -166,17 +203,13 @@ const ThemeEngine = (() => {
   }
 
   function _showAlert(message) {
-    const backdrop = document.createElement("div");
-    backdrop.className = "te-confirm-backdrop";
+    const dialog = document.createElement("dialog");
     const card = document.createElement("div");
 
     card.className = "te-confirm-card te-confirm-card-alert";
     const actions = document.createElement("div");
     actions.className = "te-confirm-actions";
-    let cleanup = () => {
-      document.removeEventListener("keydown", closeHandler, true);
-      _closeMini(backdrop);
-    };
+    const cleanup = () => _closeMini(dialog);
     const okBtn = document.createElement("button");
     okBtn.type = "button";
     okBtn.className = "te-confirm-btn primary";
@@ -186,18 +219,7 @@ const ThemeEngine = (() => {
 
     _miniHeader(card, message, cleanup, "alert");
     card.appendChild(actions);
-    backdrop.appendChild(card);
-    document.body.appendChild(backdrop);
-    function closeHandler(e) {
-      if (e.key !== "Escape") return;
-
-      e.stopImmediatePropagation();
-      cleanup();
-    }
-    document.addEventListener("keydown", closeHandler, true);
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) cleanup();
-    });
+    _openMini(dialog, card, okBtn);
   }
 
   function _promptAction(
@@ -207,21 +229,19 @@ const ThemeEngine = (() => {
     onConfirm,
     confirmLabel,
   ) {
-    const backdrop = document.createElement("div");
-    backdrop.className = "te-confirm-backdrop";
+    const dialog = document.createElement("dialog");
     const card = document.createElement("div");
     card.className = "te-confirm-card";
-    let cleanup = () => {
-      document.removeEventListener("keydown", closeHandler, true);
-      _closeMini(backdrop);
-    };
+    const cleanup = () => _closeMini(dialog);
     const input = document.createElement("input");
     input.type = "text";
     input.className = "te-confirm-input";
     input.value = defaultValue || "";
     input.placeholder = placeholder || "";
+    input.setAttribute("aria-label", placeholder || title);
     input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
         cleanup();
         onConfirm(input.value.trim());
       }
@@ -246,24 +266,11 @@ const ThemeEngine = (() => {
     _miniHeader(card, title, cleanup, "pencil");
     card.appendChild(input);
     card.appendChild(actions);
-    backdrop.appendChild(card);
-    document.body.appendChild(backdrop);
-    function closeHandler(e) {
-      if (e.key !== "Escape") return;
-
-      e.stopImmediatePropagation();
-      cleanup();
-    }
-    document.addEventListener("keydown", closeHandler, true);
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) cleanup();
-    });
-    setTimeout(() => input.focus(), 100);
+    _openMini(dialog, card, input);
   }
 
   function _confirmAction(message, onConfirm) {
-    const backdrop = document.createElement("div");
-    backdrop.className = "te-confirm-backdrop";
+    const dialog = document.createElement("dialog");
     const card = document.createElement("div");
     card.className = "te-confirm-card";
     const body = document.createElement("p");
@@ -274,10 +281,7 @@ const ThemeEngine = (() => {
       : message.replace(/\s*$/, "") + " This cannot be undone.";
     const actions = document.createElement("div");
     actions.className = "te-confirm-actions";
-    const dismiss = () => {
-      document.removeEventListener("keydown", closeHandler, true);
-      _closeMini(backdrop);
-    };
+    const dismiss = () => _closeMini(dialog);
     const cancelBtn = document.createElement("button");
     cancelBtn.type = "button";
     cancelBtn.className = "te-confirm-btn";
@@ -297,23 +301,11 @@ const ThemeEngine = (() => {
     _miniHeader(card, "Delete theme?", dismiss, "trash");
     card.appendChild(body);
     card.appendChild(actions);
-    backdrop.appendChild(card);
-    document.body.appendChild(backdrop);
-
-    function closeHandler(e) {
-      if (e.key !== "Escape") return;
-      e.stopImmediatePropagation();
-      dismiss();
-    }
-    document.addEventListener("keydown", closeHandler, true);
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) dismiss();
-    });
+    _openMini(dialog, card, cancelBtn);
   }
 
   function _choiceAction(title, message, buttons, onPick) {
-    const backdrop = document.createElement("div");
-    backdrop.className = "te-confirm-backdrop";
+    const dialog = document.createElement("dialog");
     const card = document.createElement("div");
     card.className = "te-confirm-card";
     const body = document.createElement("p");
@@ -321,10 +313,7 @@ const ThemeEngine = (() => {
     body.textContent = message;
     const actions = document.createElement("div");
     actions.className = "te-confirm-actions";
-    let cleanup = () => {
-      document.removeEventListener("keydown", closeHandler, true);
-      _closeMini(backdrop);
-    };
+    const cleanup = () => _closeMini(dialog);
     buttons.forEach((b) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -339,23 +328,11 @@ const ThemeEngine = (() => {
     _miniHeader(card, title, cleanup, "import");
     card.appendChild(body);
     card.appendChild(actions);
-    backdrop.appendChild(card);
-    document.body.appendChild(backdrop);
-    function closeHandler(e) {
-      if (e.key !== "Escape") return;
-
-      e.stopImmediatePropagation();
-      cleanup();
-    }
-    document.addEventListener("keydown", closeHandler, true);
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) cleanup();
-    });
+    _openMini(dialog, card, actions.firstElementChild);
   }
 
   function _showShareLink(url) {
-    const backdrop = document.createElement("div");
-    backdrop.className = "te-confirm-backdrop";
+    const dialog = document.createElement("dialog");
     const card = document.createElement("div");
     card.className = "te-confirm-card";
     const body = document.createElement("p");
@@ -365,23 +342,25 @@ const ThemeEngine = (() => {
     linkBox.readOnly = true;
     linkBox.className = "te-confirm-textarea";
     linkBox.value = url;
+    linkBox.setAttribute("aria-label", "Theme share link");
     const actions = document.createElement("div");
     actions.className = "te-confirm-actions";
-    let cleanup = () => {
-      document.removeEventListener("keydown", closeHandler, true);
-      _closeMini(backdrop);
-    };
+    const cleanup = () => _closeMini(dialog);
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
     copyBtn.className = "te-confirm-btn primary";
     copyBtn.textContent = "Copy";
     copyBtn.addEventListener("click", () => {
+      linkBox.focus();
       linkBox.select();
       try {
-        document.execCommand("copy");
+        if (document.execCommand("copy")) {
+          cleanup();
+          _showNotice("Share link copied to clipboard.", "success");
+          return;
+        }
       } catch {}
-      _showNotice("Share link copied to clipboard.", "success");
-      cleanup();
+      body.textContent = "Clipboard unavailable. Copy the selected theme link manually.";
     });
     const doneBtn = document.createElement("button");
     doneBtn.type = "button";
@@ -394,19 +373,7 @@ const ThemeEngine = (() => {
     card.appendChild(body);
     card.appendChild(linkBox);
     card.appendChild(actions);
-    backdrop.appendChild(card);
-    document.body.appendChild(backdrop);
-    function closeHandler(e) {
-      if (e.key !== "Escape") return;
-
-      e.stopImmediatePropagation();
-      cleanup();
-    }
-    document.addEventListener("keydown", closeHandler, true);
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) cleanup();
-    });
-    linkBox.focus();
+    _openMini(dialog, card, linkBox);
     linkBox.select();
   }
 
@@ -424,23 +391,37 @@ const ThemeEngine = (() => {
     );
   }
 
-  function _getAll() {
+  function _getAll(forWrite = false) {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY_CUSTOM)) || [];
-    } catch {
+      const themes = JSON.parse(localStorage.getItem(STORAGE_KEY_CUSTOM) || "[]");
+      if (!Array.isArray(themes)) throw new Error("Invalid theme store");
+      return themes.filter((theme) => theme && typeof theme.id === "string" &&
+        (theme.name == null || typeof theme.name === "string"));
+    } catch (error) {
+      if (forWrite) {
+        _showNotice("Saved themes could not be read. Check that browser storage is available.", "error");
+        return null;
+      }
       return [];
     }
   }
+
   function _setAll(themes) {
-    localStorage.setItem(STORAGE_KEY_CUSTOM, JSON.stringify(themes));
+    try {
+      localStorage.setItem(STORAGE_KEY_CUSTOM, JSON.stringify(themes));
+      return true;
+    } catch {
+      _showNotice("Theme changes could not be saved. Check that browser storage is available.", "error");
+      return false;
+    }
   }
   function _getActiveId() {
-    return localStorage.getItem(STORAGE_KEY_ACTIVE) || null;
+    return PomoraStorage.read(STORAGE_KEY_ACTIVE) || null;
   }
   function _setActiveId(id) {
-    if (id === null || id === undefined)
-      localStorage.removeItem(STORAGE_KEY_ACTIVE);
-    else localStorage.setItem(STORAGE_KEY_ACTIVE, id);
+    const next = id || null;
+    if (_getActiveId() !== next && !PomoraStorage.writePreference(STORAGE_KEY_ACTIVE, next))
+      return false;
     _updateCustomActiveBadge();
     // Keep the theme-selection grid in step with the active id wherever the
     // active theme changes (create / apply / delete / deactivate), not only on
@@ -448,6 +429,7 @@ const ThemeEngine = (() => {
     // _rebuildCustomList never calls back into _setActiveId.
     if (typeof ThemeEngine !== "undefined" && ThemeEngine._rebuildCustomList)
       ThemeEngine._rebuildCustomList();
+    return true;
   }
   function _updateCustomActiveBadge() {
     const badge = document.getElementById("customThemeActiveBadge");
@@ -481,6 +463,8 @@ const ThemeEngine = (() => {
       const prop = CSS_VAR_MAP[key] || `--th-${key}`;
       if (value != null && value !== "") root.style.setProperty(prop, value);
     }
+    const accentInk = _contrastRatio("#ffffff", merged.accent) >= TEXT_FLOOR ? "#ffffff" : "#000000";
+    root.style.setProperty("--th-accent-ink", accentInk);
   }
 
   function _clearCSSVars() {
@@ -517,9 +501,11 @@ const ThemeEngine = (() => {
 
   async function _storeMediaBlob(key, blob) {
     if (!key || !blob) return false;
+    pendingMediaWrites++;
     try {
       const db = await _openDb();
       const tx = db.transaction(DB_STORE, "readwrite");
+      db.close();
       tx.objectStore(DB_STORE).put(blob, key);
       await new Promise((resolve, reject) => {
         tx.oncomplete = resolve;
@@ -530,15 +516,19 @@ const ThemeEngine = (() => {
       return true;
     } catch {
       return false;
+    } finally {
+      pendingMediaWrites--;
     }
   }
 
   async function _readMediaBlob(key) {
     if (!key) return null;
+    if (_draftMedia.has(key)) return _draftMedia.get(key);
     try {
       const db = await _openDb();
       return await new Promise((resolve, reject) => {
         const tx = db.transaction(DB_STORE, "readonly");
+        db.close();
         const request = tx.objectStore(DB_STORE).get(key);
         request.onsuccess = () => resolve(request.result || null);
         request.onerror = () => reject(request.error);
@@ -550,9 +540,11 @@ const ThemeEngine = (() => {
 
   async function _deleteMediaBlob(key) {
     if (!key) return false;
+    pendingMediaWrites++;
     try {
       const db = await _openDb();
       const tx = db.transaction(DB_STORE, "readwrite");
+      db.close();
       tx.objectStore(DB_STORE).delete(key);
       await new Promise((resolve, reject) => {
         tx.oncomplete = resolve;
@@ -563,15 +555,24 @@ const ThemeEngine = (() => {
       return true;
     } catch {
       return false;
+    } finally {
+      pendingMediaWrites--;
     }
   }
 
-  async function _deleteThemeMedia(themeId) {
-    if (!themeId) return;
-    await Promise.all([
-      _deleteMediaBlob(_makeBlobKey(themeId, "image")),
-      _deleteMediaBlob(_makeBlobKey(themeId, "video")),
-    ]);
+  function _discardDraftMedia(key) {
+    if (_draftMedia.delete(key)) _revokeMediaUrl(key);
+  }
+
+  function _deleteUnusedMedia(config) {
+    const keys = [config?.bg?.imageKey, config?.bg?.videoKey].filter(Boolean);
+    if (!keys.length) return;
+    const themes = _getAll(true);
+    if (!themes) return;
+    for (const key of keys) {
+      if (!themes.some(({ bg }) => bg?.imageKey === key || bg?.videoKey === key))
+        _deleteMediaBlob(key);
+    }
   }
 
   async function _resolveMediaUrl(key) {
@@ -612,7 +613,7 @@ const ThemeEngine = (() => {
   }
 
   function _restoreBuiltinThemeClasses() {
-    const savedTheme = localStorage.getItem("timerTheme") || "gradient-default";
+    const savedTheme = PomoraStorage.read("timerTheme") || "gradient-default";
     const themeClass = "theme-" + savedTheme;
     document.body.classList.add(themeClass);
     const tc = document.getElementById("timerContainer");
@@ -639,6 +640,17 @@ const ThemeEngine = (() => {
         return null;
     }
   }
+
+  function _syncVideoMotion(video) {
+    if (!video?.hasAttribute("src")) return;
+    if (reducedMotion.matches || video.closest("#themeEditorModal:not(.open)")) video.pause();
+    else video.play().catch(() => {});
+  }
+
+  reducedMotion.addEventListener("change", () => {
+    _syncVideoMotion(document.getElementById("bgVideo"));
+    _syncVideoMotion(document.getElementById("tePreviewVideo"));
+  });
 
   function _applyMediaElements(bg) {
     const imgEl = document.getElementById("bgImage");
@@ -681,14 +693,14 @@ const ThemeEngine = (() => {
         videoEl.src = src;
         videoEl.style.opacity = bg.videoOpacity ?? 1;
         videoEl.style.display = "block";
-        videoEl.play().catch(() => {});
+        _syncVideoMotion(videoEl);
       } else if (bg.videoKey) {
         _resolveMediaUrl(bg.videoKey).then((resolvedUrl) => {
           if (!resolvedUrl || !videoEl) return;
           videoEl.src = resolvedUrl;
           videoEl.style.opacity = bg.videoOpacity ?? 1;
           videoEl.style.display = "block";
-          videoEl.play().catch(() => {});
+          _syncVideoMotion(videoEl);
         });
       }
     }
@@ -712,7 +724,6 @@ const ThemeEngine = (() => {
           null;
         const optsWithBg = { ...opts, bgColor: sceneBgCol };
         ThemeScenes.start(sceneId, optsWithBg, canvasEl);
-        // Scene bg color — set on canvas as CSS background (also passed to scene draw())
         if (sceneBgCol) {
           canvasEl.style.backgroundColor = sceneBgCol;
         }
@@ -761,7 +772,6 @@ const ThemeEngine = (() => {
     if (obj[sceneId] !== undefined) return obj[sceneId];
     if (obj.constellation !== undefined) return obj.constellation;
     if (obj.flourish !== undefined) return obj.flourish;
-    // cut scenes fold into their successors so saved themes keep working
     if (sceneId === "starfield" && obj.shootingstars !== undefined)
       return obj.shootingstars;
     if (sceneId === "condensation" && obj.rainwindow !== undefined)
@@ -769,8 +779,6 @@ const ThemeEngine = (() => {
     return undefined;
   }
 
-  // Cut scenes resolve to their successors (shootingstars → starfield with the
-  // shooting toggle on, rainwindow → condensation).
   function _resolveSceneId(id) {
     if (id === "flourish" || id === "constellation") return "fireflies";
     if (id === "shootingstars") return "starfield";
@@ -797,8 +805,6 @@ const ThemeEngine = (() => {
     return "particles";
   }
 
-  /* Pulls the whole scene library in. Called only from the pickers, so a
-     visitor who never opens one never pays for the other 39 scenes. */
   function _ensureSceneLibrary() {
     if (
       typeof ThemeScenes === "undefined" ||
@@ -848,7 +854,6 @@ const ThemeEngine = (() => {
       config.bg?.sceneBgColor ||
       null;
     previewCanvas.style.display = "block";
-    // Reset any leftover z-index/background from previous scene runs
     previewCanvas.style.zIndex = "";
     previewCanvas.style.backgroundColor = "";
     if (
@@ -959,7 +964,7 @@ const ThemeEngine = (() => {
 
   function _savedPresetsAll() {
     try {
-      const raw = JSON.parse(localStorage.getItem(SAVED_PRESET_KEY) || "{}");
+      const raw = JSON.parse(PomoraStorage.read(SAVED_PRESET_KEY) || "{}");
       return raw && typeof raw === "object" ? raw : {};
     } catch {
       return {};
@@ -976,18 +981,14 @@ const ThemeEngine = (() => {
     const all = _savedPresetsAll();
     all[sceneId] = all[sceneId] || {};
     all[sceneId][kind] = row.slice(-SAVED_PRESET_MAX);
-    try {
-      localStorage.setItem(SAVED_PRESET_KEY, JSON.stringify(all));
-    } catch {
-      }
+    return PomoraStorage.writePreference(SAVED_PRESET_KEY, JSON.stringify(all));
   }
 
   function _addSavedPreset(sceneId, kind, entry) {
     const row = _savedPresets(sceneId, kind);
     const key = (v) => JSON.stringify(v).toLowerCase();
     if (row.some((e) => key(e) === key(entry))) return false;
-    _writeSavedPresets(sceneId, kind, row.concat([entry]));
-    return true;
+    return _writeSavedPresets(sceneId, kind, row.concat([entry]));
   }
 
   function _removeSavedPreset(sceneId, kind, at) {
@@ -1732,7 +1733,7 @@ const ThemeEngine = (() => {
 
   function _keepSceneColors() {
     try {
-      return localStorage.getItem("pomoraKeepSceneColors") === "1";
+      return PomoraStorage.read("pomoraKeepSceneColors") === "1";
     } catch {
       return false;
     }
@@ -1827,10 +1828,13 @@ const ThemeEngine = (() => {
     if (_sessionPick && byId[_sessionPick]) {
       featured = [...featured.slice(0, 5), byId[_sessionPick]];
     }
+    const focusedScene = shelf.contains(document.activeElement) && document.activeElement.dataset.scene;
     shelf.innerHTML = featured
       .map((s) => _sceneCardHTML(s, thumbClass, selectedId))
       .join("");
     _wireSceneCards(shelf, _sceneSavedOptions);
+    if (focusedScene)
+      shelf.querySelector(`[data-scene="${CSS.escape(focusedScene)}"]`)?.focus({ preventScroll: true });
     const btn = document.getElementById("teViewAllBtn");
     
     if (btn) btn.textContent = `View all ${_liveScenes().length} themes →`;
@@ -1888,6 +1892,7 @@ const ThemeEngine = (() => {
         btn.addEventListener("click", () => {
           _libMood = btn.dataset.mood;
           _renderSceneLibGrid(selectedId);
+          moodsEl.querySelector(".te-lib-mood.active")?.focus({ preventScroll: true });
         });
       });
     }
@@ -1896,12 +1901,7 @@ const ThemeEngine = (() => {
 
   function _isValidHex(v) {
     return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
-  }  /* ONE category set for both dialogs (Theme Library and the builder's scene
-     picker). They used to disagree — the builder offered All/Calm/Warm/
-     Dramatic/Outdoors/Dreamy while the library offered All/Simple/Calm/
-     Dramatic — so the same scene could be filed under a category that did not
-     exist on the other screen. Five named categories, shared verbatim; a
-     scene may sit in more than one. */
+  }
   const _sceneMoods = {
     calm: [
       "ripples",
@@ -1921,6 +1921,8 @@ const ThemeEngine = (() => {
       "particles",
       "bubbles",
       "origami",
+      "glasshouse",
+      "silkcurrent",
     ],
     cosmic: [
       "aurora",
@@ -1950,6 +1952,7 @@ const ThemeEngine = (() => {
       "lanterns",
       "snow",
       "balloon",
+      "glasshouse",
     ],
     minimal: [
       "particles",
@@ -1962,6 +1965,8 @@ const ThemeEngine = (() => {
       "grass",
       "origami",
       "starfield",
+      "silkcurrent",
+      "circuitgarden",
     ],
     dramatic: [
       "thunderstorm",
@@ -2029,6 +2034,9 @@ const ThemeEngine = (() => {
       mistysunrise: "te-scene-thumb--mistysunrise",
       cloudsea: "te-scene-thumb--cloudsea",
       dunes: "te-scene-thumb--dunes",
+      glasshouse: "te-scene-thumb--glasshouse",
+      silkcurrent: "te-scene-thumb--silkcurrent",
+      circuitgarden: "te-scene-thumb--circuitgarden",
     };
   }
 
@@ -2039,11 +2047,14 @@ const ThemeEngine = (() => {
     scene: null,
     state: null,
     opts: null,
+    motion: null,
     last: 0,
     raf: 0,
     active: false,
   };
   function _hoverStart(card) {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (motion.matches) return;
     const scene =
       typeof ThemeScenes !== "undefined"
         ? ThemeScenes.get(card.dataset.scene)
@@ -2062,6 +2073,7 @@ const ThemeEngine = (() => {
     _hover.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     _hover.label = label;
     _hover.scene = scene;
+    _hover.motion = motion;
     _hover.state = {};
     _hover.opts = { ...scene.defaults };
     if (typeof _hover.opts.density === "number")
@@ -2076,6 +2088,10 @@ const ThemeEngine = (() => {
   }
   function _hoverFrame(now) {
     if (!_hover.active) return;
+    if (_hover.motion.matches) {
+      _hoverStop();
+      return;
+    }
     const dt = Math.min(0.05, Math.max(0, (now - _hover.last) / 1000));
     _hover.last = now;
     try {
@@ -2092,6 +2108,7 @@ const ThemeEngine = (() => {
       _hover.scene.destroy(_hover.state);
     _hover.scene = null;
     _hover.state = null;
+    _hover.motion = null;
     const el = document.getElementById("teHoverPreview");
     if (el) el.classList.remove("open");
   }
@@ -2588,11 +2605,6 @@ const ThemeEngine = (() => {
     return null;
   }
 
-  const DETECTABLE_BG_TYPES = ["solid", "gradient", "image", "video", "scene"];
-  function _canDetectFromBg(bg) {
-    return !!bg && DETECTABLE_BG_TYPES.includes(bg.type);
-  }
-
   async function _srcForMedia(bg, kind) {
     const direct =
       kind === "image"
@@ -2937,14 +2949,6 @@ const ThemeEngine = (() => {
     return bgLuma < 140 ? "#ffffff" : "#111111";
   }
 
-  /* ── contrast floor ───────────────────────────────────────────────────────
-     The presets are picked from a scene's own colours, and a scene whose
-     accent is a light rose (or whose surface is a warm maroon) used to produce
-     pale-white text on a pale pill: readable as a mood board, not as UI. The
-     old check was a luma DIFFERENCE, which is not the same thing as contrast.
-     These are the real WCAG numbers, and _normalizePalette uses them to nudge
-     a token just far enough toward white/black to pass — it never repaints
-     the theme, so a rose theme stays rose. */
   function _linearChannel(v) {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
@@ -3007,7 +3011,6 @@ const ThemeEngine = (() => {
       surface,
       BODY_FLOOR,
     );
-    // Screen chrome drawn over the live background.
     out.text = _ensureContrast(
       HEX_RE.test(out.text || "") ? out.text : fallbackInk,
       surface,
@@ -3028,8 +3031,6 @@ const ThemeEngine = (() => {
       surface,
       TEXT_FLOOR,
     );
-    /* Labels on a solid accent fill stay white, as they always were. The
-       palette is never re-tinted to make that easier to read. */
     return out;
   }
 
@@ -3102,37 +3103,35 @@ const ThemeEngine = (() => {
   }
 
   function _decodeSharePayload(encoded) {
+    if (encoded.length > 12 * 1024 * 1024) throw new Error("Theme link exceeds the size limit.");
     const base64 = String(encoded || "")
       .replace(/-/g, "+")
       .replace(/_/g, "/");
     const padded = base64 + "===".slice((base64.length + 3) % 4);
-    return JSON.parse(
-      decodeURIComponent(
-        Array.prototype.map
-          .call(
-            atob(padded),
-            (char) => `%${char.charCodeAt(0).toString(16).padStart(2, "0")}`,
-          )
-          .join(""),
-      ),
-    );
+    const bytes = Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  }
+
+  function _themeLinkPayload(url) {
+    return (url.hash.startsWith("#theme=") &&
+      new URLSearchParams(url.hash.slice(1)).get("theme")) || url.searchParams.get("theme");
   }
 
   function _cloneForSharing(config) {
     const cloned = JSON.parse(JSON.stringify(config || {}));
+    delete cloned.id;
     const warnings = [];
     const MAX_IMAGE = 2.5 * 1024 * 1024;
     const MAX_VIDEO = 5 * 1024 * 1024;
     
     if (cloned.bg?.imageKey) cloned.bg.imageKey = null;
     if (cloned.bg?.videoKey) cloned.bg.videoKey = null;
-    if (cloned.bg?.imageUrl && /^blob:/i.test(cloned.bg.imageUrl)) {
-      cloned.bg.imageUrl = null;
-      warnings.push("Image upload was session-only and could not be shared.");
-    }
-    if (cloned.bg?.videoUrl && /^blob:/i.test(cloned.bg.videoUrl)) {
-      cloned.bg.videoUrl = null;
-      warnings.push("Video upload was session-only and could not be shared.");
+    for (const [key, label] of [["imageUrl", "Image"], ["videoUrl", "Video"],
+      ["imageDataUrl", "Image"], ["videoDataUrl", "Video"]]) {
+      const original = cloned.bg?.[key];
+      if (!original) continue;
+      cloned.bg[key] = _shareMediaUrl(original);
+      if (!cloned.bg[key]) warnings.push(`${label} URL could not be included in the share link.`);
     }
     if (cloned.bg?.imageDataUrl && cloned.bg.imageDataUrl.length > MAX_IMAGE) {
       cloned.bg.imageDataUrl = null;
@@ -3184,8 +3183,6 @@ const ThemeEngine = (() => {
     return fallback;
   }
 
-  /* Images/videos are either media data URIs generated here, or a same-origin
-     or https URL ending in a media extension with no query string or hash. */
   function _shareMediaUrl(value) {
     if (typeof value !== "string") return "";
     const raw = value.trim();
@@ -3198,7 +3195,7 @@ const ThemeEngine = (() => {
       const protocolOk =
         url.protocol === "https:" ||
         (sameOrigin && url.protocol === "http:");
-      if (!protocolOk || url.search || url.hash) return "";
+      if (!protocolOk || url.username || url.password || url.search || url.hash) return "";
       if (!SHARE_MEDIA_EXT_RE.test(url.pathname)) return "";
       return url.href;
     } catch (e) {
@@ -3242,10 +3239,6 @@ const ThemeEngine = (() => {
   function _sanitizeShareConfig(input) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return null;
     const theme = {};
-    theme.id =
-      typeof input.id === "string"
-        ? input.id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64)
-        : "";
     theme.name = _shareText(input.name, 48) || "Imported Theme";
     const created = Date.parse(input.createdAt);
     theme.createdAt = Number.isNaN(created)
@@ -3271,10 +3264,11 @@ const ThemeEngine = (() => {
           pos: _shareNumber(stop && stop.pos, i === 0 ? 0 : 100, 0, 100),
         }));
       }
-      theme.bg.imageUrl = _shareMediaUrl(bg.imageUrl);
-      theme.bg.imageDataUrl = _shareMediaUrl(bg.imageDataUrl);
-      theme.bg.videoUrl = _shareMediaUrl(bg.videoUrl);
-      theme.bg.videoDataUrl = _shareMediaUrl(bg.videoDataUrl);
+      if (["image", "video"].includes(theme.bg.type)) {
+        const key = theme.bg.type;
+        theme.bg[`${key}Url`] = _shareMediaUrl(bg[`${key}Url`]);
+        theme.bg[`${key}DataUrl`] = _shareMediaUrl(bg[`${key}DataUrl`]);
+      }
       theme.bg.imageSize = ["cover", "contain", "auto"].includes(bg.imageSize)
         ? bg.imageSize
         : "cover";
@@ -3308,21 +3302,28 @@ const ThemeEngine = (() => {
     return theme;
   }
 
-  function _importSharedTheme(config, options = {}) {
-    if (!config || typeof config !== "object") return null;
-    const theme = _sanitizeShareConfig(config);
-    if (!theme) return null;
-    const importedId =
-      options.keepId && theme.id
-        ? String(theme.id).replace(/[^A-Za-z0-9_-]/g, "")
-        : "";
-    theme.id = importedId || `ct_${Date.now()}`;
-    if (!theme.name) theme.name = "Imported Theme";
-    if (!theme.createdAt) theme.createdAt = new Date().toISOString();
-    if (!theme.colors) theme.colors = { ...DEFAULTS };
-    for (const key of Object.keys(DEFAULTS)) {
-      if (!theme.colors[key]) theme.colors[key] = DEFAULTS[key];
+  function _readSharedTheme(encoded) {
+    try {
+      const theme = _sanitizeShareConfig(_decodeSharePayload(encoded));
+      if (theme) return theme;
+    } catch {}
+    _showNotice("Could not import theme: the shared link or text is invalid or too large.", "error");
+    return null;
+  }
+
+  function _sharedMediaNotice(bg) {
+    if (["image", "video"].includes(bg.type)) {
+      const media = bg[`${bg.type}DataUrl`] || bg[`${bg.type}Url`];
+      if (media?.startsWith("https:")) {
+        const url = new URL(media);
+        if (url.origin !== location.origin) return ` The background will connect to ${url.hostname}.`;
+      }
     }
+    return "";
+  }
+
+  function _importSharedTheme(theme) {
+    const id = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     if (theme.bg?.imageDataUrl && theme.bg.imageDataUrl.length > 500 * 1024)
       _showNotice(
         "Imported image data URI is large and may not save reliably.",
@@ -3333,17 +3334,10 @@ const ThemeEngine = (() => {
         "Imported video data URI is large and may not save reliably.",
         "info",
       );
-    const saved = ThemeEngine.save(theme);
-    if (!saved) {
-      _showNotice(
-        "Could not save imported theme (max themes reached?).",
-        "error",
-      );
-      return null;
-    }
-    ThemeEngine.activate(saved.id);
-    ThemeEngine._rebuildCustomList();
-    _showNotice(`Theme "${saved.name}" imported and activated!`, "success");
+    const saved = ThemeEngine.save({ ...theme, id: `ct_${id}` });
+    if (!saved) return null;
+    if (ThemeEngine.activate(saved.id))
+      _showNotice(`Theme "${saved.name}" imported and activated!`, "success");
     return saved;
   }
 
@@ -3456,7 +3450,8 @@ const ThemeEngine = (() => {
     },
 
     save(config) {
-      const themes = _getAll();
+      const themes = _getAll(true);
+      if (!themes) return null;
       const idx = themes.findIndex((t) => t.id === config.id);
       const entry = { ...config, updatedAt: new Date().toISOString() };
       
@@ -3484,23 +3479,24 @@ const ThemeEngine = (() => {
         }
         themes.push(entry);
       }
-      _setAll(themes);
-      return entry;
+      return _setAll(themes) ? entry : null;
     },
 
     delete(id) {
-      const themes = _getAll();
+      const themes = _getAll(true);
+      if (!themes) return false;
       const idx = themes.findIndex((t) => t.id === id);
       if (idx === -1) return false;
-      themes.splice(idx, 1);
-      _setAll(themes);
-      _deleteThemeMedia(id);
+      const [deleted] = themes.splice(idx, 1);
+      if (!_setAll(themes)) return false;
+      _deleteUnusedMedia(deleted);
       if (_getActiveId() === id) this.deactivate();
       return true;
     },
 
     rename(id, name) {
-      const themes = _getAll();
+      const themes = _getAll(true);
+      if (!themes) return false;
       const idx = themes.findIndex((t) => t.id === id);
       if (idx === -1) return false;
       const clean = (name || "").trim().slice(0, 40) || "Untitled";
@@ -3510,15 +3506,16 @@ const ThemeEngine = (() => {
             t.id !== id &&
             (t.name || "").trim().toLowerCase() === clean.toLowerCase(),
         )
-      )
+      ) {
+        _showAlert("That name is already used by another theme. Choose a different name.");
         return false;
+      }
       themes[idx] = {
         ...themes[idx],
         name: clean,
         updatedAt: new Date().toISOString(),
       };
-      _setAll(themes);
-      return true;
+      return _setAll(themes);
     },
 
     get(id) {
@@ -3531,7 +3528,7 @@ const ThemeEngine = (() => {
     },
 
     apply(config) {
-      if (!config) return null;
+      if (!config || !_setActiveId(config.id)) return null;
       if (
         typeof ThemeEngine.deactivateNativeScene === "function" &&
         typeof ThemeEngine.getNativeSceneState === "function" &&
@@ -3556,8 +3553,6 @@ const ThemeEngine = (() => {
         timerContainer.style.background = bgCSS || "transparent";
       _applyMediaElements(config.bg);
       document.body.classList.toggle(BODY_CLASS, !defaultColors);
-      _setActiveId(config.id);
-
       document
         .querySelectorAll(".theme-option.active")
         .forEach((o) => o.classList.remove("active"));
@@ -3565,6 +3560,7 @@ const ThemeEngine = (() => {
     },
 
     deactivate(options = {}) {
+      if (!_setActiveId(null)) return false;
       document.body.classList.remove(BODY_CLASS);
       _clearCSSVars();
       _applyOverlay({ color: "rgba(0,0,0,0)" });
@@ -3572,7 +3568,6 @@ const ThemeEngine = (() => {
       document.body.style.background = "";
       const timerContainer = document.getElementById("timerContainer");
       if (timerContainer) timerContainer.style.background = "";
-      _setActiveId(null);
       if (options.restorePreset !== false) {
         _restoreBuiltinThemeClasses();
         if (
@@ -3580,7 +3575,7 @@ const ThemeEngine = (() => {
           typeof window.reapplyBuiltInTheme === "function"
         )
           window.reapplyBuiltInTheme(
-            localStorage.getItem("timerTheme") || "gradient-default",
+            PomoraStorage.read("timerTheme") || "gradient-default",
           );
       } else {
         _removeBuiltinThemeClasses();
@@ -3589,10 +3584,10 @@ const ThemeEngine = (() => {
           .querySelectorAll(".theme-option.active")
           .forEach((o) => o.classList.remove("active"));
       }
+      return true;
     },
 
     activate(id) {
-      this.deactivate({ restorePreset: false });
       const config = this.get(id);
       return config ? this.apply(config) : null;
     },
@@ -3670,6 +3665,8 @@ const ThemeEngine = (() => {
       } catch (e) {}
       return config;
     },
+
+    isMediaWritePending: () => pendingMediaWrites > 0,
 
     _editingId: null,
     _themeName: "",
@@ -3790,9 +3787,9 @@ const ThemeEngine = (() => {
           if (!previewVideo) {
             previewVideo = document.createElement("video");
             previewVideo.id = "tePreviewVideo";
+            previewVideo.setAttribute("aria-hidden", "true");
             previewVideo.muted = true;
             previewVideo.loop = true;
-            previewVideo.autoplay = true;
             previewVideo.playsInline = true;
             previewVideo.style.cssText =
               "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:0;";
@@ -3802,13 +3799,13 @@ const ThemeEngine = (() => {
           if (src) {
             previewVideo.src = src;
             previewVideo.style.display = "block";
-            previewVideo.play().catch(() => {});
+            _syncVideoMotion(previewVideo);
           } else if (config.bg.videoKey)
             _resolveMediaUrl(config.bg.videoKey).then((resolvedUrl) => {
               if (resolvedUrl) {
                 previewVideo.src = resolvedUrl;
                 previewVideo.style.display = "block";
-                previewVideo.play().catch(() => {});
+                _syncVideoMotion(previewVideo);
               }
             });
         } else stage.style.background = bgCSS || "rgba(0,0,0,0.4)";
@@ -3817,7 +3814,6 @@ const ThemeEngine = (() => {
         m.style.color = config.colors.text || "#ffffff";
         if (m.classList.contains("active")) {
           m.style.background = config.colors.accent || "#6366f1";
-          // Ink against the accent, matching the live .mode-btn.active.
           m.style.color = "var(--th-accent-ink, #ffffff)";
         } else m.style.background = "rgba(0,0,0,0.25)";
       });
@@ -4039,9 +4035,13 @@ const ThemeEngine = (() => {
       this._preview();
     },
 
-    closeEditor() {
+    closeEditor({ keepDraft = false } = {}) {
+      if (!keepDraft) {
+        for (const key of _draftMedia.keys()) _discardDraftMedia(key);
+      }
       const modal = document.getElementById("themeEditorModal");
       if (modal) modal.classList.remove("open");
+      document.getElementById("tePreviewVideo")?.pause();
       _hoverStop();
       this._editingId = null;
       this._themeName = "";
@@ -4057,13 +4057,34 @@ const ThemeEngine = (() => {
 
     async saveFromEditor() {
       const config = this._gatherForm();
+      const previous = this.get(config.id);
+      const key = config.bg.imageKey || config.bg.videoKey;
+      const file = _draftMedia.get(key);
+      const button = document.getElementById("teSaveBtn");
+      if (button.disabled) return;
 
-      const result = this.save(config);
-      if (!result) return;
-
-      this.activate(config.id);
-      this._rebuildCustomList();
-      this.closeEditor();
+      button.disabled = true;
+      let stored = false;
+      let saved = false;
+      try {
+        if (file) {
+          stored = await _storeMediaBlob(key, file);
+          if (_draftMedia.get(key) !== file) return;
+          if (!stored) {
+            _showNotice("The background file could not be saved. Your theme draft is still open.", "error");
+            return;
+          }
+        }
+        saved = Boolean(this.save(config));
+        if (!saved) return;
+        _draftMedia.delete(key);
+        _deleteUnusedMedia(previous);
+        this.activate(config.id);
+        this.closeEditor();
+      } finally {
+        button.disabled = false;
+        if (stored && !saved) _deleteMediaBlob(key);
+      }
     },
 
     _rebuildCustomList() {
@@ -4124,11 +4145,16 @@ const ThemeEngine = (() => {
               e.stopPropagation();
               const action = item.dataset.action;
               const id = item.dataset.id;
+              const focusOptions = () => {
+                const options = c.querySelector(`.te-theme-row-more[data-id="${CSS.escape(id)}"]`);
+                (options || c.nextElementSibling)?.focus({ preventScroll: true });
+              };
               _closeAllThemeMenus();
               if (action === "edit") {
                 const t = ThemeEngine.get(id);
                 if (t) ThemeEngine.openEditor(t);
               } else if (action === "rename") {
+                focusOptions();
                 const t = ThemeEngine.get(id);
                 if (!t) return;
                 _promptAction(
@@ -4137,21 +4163,21 @@ const ThemeEngine = (() => {
                   t.name,
                   (name) => {
                     if (!(name || "").trim()) return;
-                    if (ThemeEngine.rename(t.id, name))
+                    if (ThemeEngine.rename(t.id, name)) {
                       ThemeEngine._rebuildCustomList();
-                    else
-                      _showAlert(
-                        "That name is already used by another theme. Choose a different name.",
-                      );
+                      focusOptions();
+                    }
                   },
                   "Rename",
                 );
               } else if (action === "delete") {
+                focusOptions();
                 _confirmAction(
                   "This will remove the saved theme from your browser.",
                   () => {
                     ThemeEngine.delete(id);
                     ThemeEngine._rebuildCustomList();
+                    focusOptions();
                   },
                 );
               }
@@ -4187,8 +4213,8 @@ const ThemeEngine = (() => {
       
       this._prevCustomActive = this.load();
       this._prevBuiltInTheme =
-        localStorage.getItem("timerTheme") || "gradient-default";
-      this.closeEditor();
+        PomoraStorage.read("timerTheme") || "gradient-default";
+      this.closeEditor({ keepDraft: true });
       
       const analytics = document.getElementById("statisticsModal");
       if (analytics) analytics.classList.remove("open");
@@ -4299,41 +4325,24 @@ const ThemeEngine = (() => {
       return encoded;
     },
 
-    importSharedThemeString(encoded, options = {}) {
-      if (!encoded) return null;
-      try {
-        const payload = _decodeSharePayload(encoded);
-        if (!payload || typeof payload !== "object") {
-          _showNotice(
-            "Could not import theme: the shared string is invalid.",
-            "error",
-          );
-          return null;
-        }
-        if (payload._warnings && Array.isArray(payload._warnings))
-          _showNotice(payload._warnings.join(" \n"), "info");
-        return _importSharedTheme(payload, options);
-      } catch (e) {
-        _showNotice(
-          "Could not import theme: the shared string is invalid. Error: " +
-            e.message,
-          "error",
-        );
-        return null;
-      }
-    },
-
     importThemeFromUrl() {
-      const params = new URLSearchParams(window.location.search);
-      const encoded = params.get("theme");
-      if (!encoded) return null;
-      const result = this.importSharedThemeString(encoded, { keepId: true });
-      /* Drop the parameter either way: a rejected link must fall back to the
-         default theme instead of replaying on every reload. */
       const url = new URL(window.location.href);
+      const fragment = url.hash.startsWith("#theme=");
+      if (!fragment && !url.searchParams.has("theme")) return;
+      const encoded = _themeLinkPayload(url);
+      if (fragment) url.hash = "";
       url.searchParams.delete("theme");
       window.history.replaceState({}, document.title, url.toString());
-      return result;
+      const theme = _readSharedTheme(encoded || "");
+      if (!theme) return;
+      _choiceAction(
+        "Import shared theme?",
+        `Save and apply “${theme.name}” as a new theme?${_sharedMediaNotice(theme.bg)}`,
+        [{ label: "Cancel", value: "cancel" }, { label: "Import theme", value: "import", primary: true }],
+        (choice) => {
+          if (choice === "import") _importSharedTheme(theme);
+        },
+      );
     },
 
     wireEditor() {
@@ -4448,6 +4457,7 @@ const ThemeEngine = (() => {
           _revokeObjectUrl(imgUrlInput.dataset.objectUrl);
         delete imgUrlInput.dataset.objectUrl;
         delete imgUrlInput.dataset.dataUrl;
+        _discardDraftMedia(imgUrlInput.dataset.mediaKey);
         delete imgUrlInput.dataset.mediaKey;
         if (val) {
           img.src = val;
@@ -4457,18 +4467,19 @@ const ThemeEngine = (() => {
       });
       document
         .getElementById("teImgUpload")
-        .addEventListener("change", async (e) => {
+        .addEventListener("change", (e) => {
           const file = e.target.files[0];
           if (!file) return;
           const urlInput = document.getElementById("teImgUrl");
           if (urlInput.dataset.objectUrl)
             _revokeObjectUrl(urlInput.dataset.objectUrl);
           delete urlInput.dataset.dataUrl;
-          delete urlInput.dataset.mediaKey;
+          _discardDraftMedia(urlInput.dataset.mediaKey);
           const mediaKey = _makeBlobKey(
-            this._editingId || `ct_${Date.now()}`,
+            crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
             "image",
           );
+          _draftMedia.set(mediaKey, file);
           const objectUrl = URL.createObjectURL(file);
           urlInput.dataset.objectUrl = objectUrl;
           urlInput.dataset.mediaKey = mediaKey;
@@ -4476,12 +4487,6 @@ const ThemeEngine = (() => {
           document.getElementById("teImgPreviewEl").src = objectUrl;
           document.getElementById("teImgPreview").style.display = "block";
           _checkImageResolution(file);
-          const stored = await _storeMediaBlob(mediaKey, file);
-          if (!stored)
-            _showNotice(
-              "Image upload failed to save. Use a URL instead or try a smaller file.",
-              "error",
-            );
           e.target.value = "";
           this._preview();
         });
@@ -4491,33 +4496,29 @@ const ThemeEngine = (() => {
           _revokeObjectUrl(videoUrlInput.dataset.objectUrl);
         delete videoUrlInput.dataset.objectUrl;
         delete videoUrlInput.dataset.dataUrl;
+        _discardDraftMedia(videoUrlInput.dataset.mediaKey);
         delete videoUrlInput.dataset.mediaKey;
         this._preview();
       });
       document
         .getElementById("teVideoUpload")
-        .addEventListener("change", async (e) => {
+        .addEventListener("change", (e) => {
           const file = e.target.files[0];
           if (!file) return;
           const urlInput = document.getElementById("teVideoUrl");
           if (urlInput.dataset.objectUrl)
             _revokeObjectUrl(urlInput.dataset.objectUrl);
           delete urlInput.dataset.dataUrl;
-          delete urlInput.dataset.mediaKey;
+          _discardDraftMedia(urlInput.dataset.mediaKey);
           const mediaKey = _makeBlobKey(
-            this._editingId || `ct_${Date.now()}`,
+            crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
             "video",
           );
+          _draftMedia.set(mediaKey, file);
           const objectUrl = URL.createObjectURL(file);
           urlInput.dataset.objectUrl = objectUrl;
           urlInput.dataset.mediaKey = mediaKey;
           urlInput.value = objectUrl;
-          const stored = await _storeMediaBlob(mediaKey, file);
-          if (!stored)
-            _showNotice(
-              "Video upload failed to save. Use a URL instead or try a smaller file.",
-              "error",
-            );
           e.target.value = "";
           this._preview();
         });
@@ -4531,21 +4532,24 @@ const ThemeEngine = (() => {
       document
         .getElementById("teCloseBtn")
         .addEventListener("click", () => this.closeEditor());
+      const moreBtn = document.getElementById("teMoreBtn");
       const exportBtn = document.getElementById("teExportBtn");
       if (exportBtn)
         exportBtn.addEventListener("click", async () => {
           const encoded = await this.exportCurrentTheme();
-          const shareUrl = `${window.location.origin}${window.location.pathname}?theme=${encoded}`;
+          const shareUrl = `${window.location.origin}${window.location.pathname}#theme=${encoded}`;
           try {
             await navigator.clipboard.writeText(shareUrl);
-            _showNotice("Share link copied to clipboard.", "success");
+            _showNotice("Share link copied. Anyone with the link can open the theme and its included media.", "success");
           } catch {
+            moreBtn?.focus({ preventScroll: true });
             _showShareLink(shareUrl);
           }
         });
       const importBtn = document.getElementById("teImportBtn");
       if (importBtn)
         importBtn.addEventListener("click", () => {
+          moreBtn?.focus({ preventScroll: true });
           _promptAction(
             "Import Theme",
             "Paste theme link or encoded string...",
@@ -4554,32 +4558,13 @@ const ThemeEngine = (() => {
               if (!input) return;
               let encoded = input.trim();
               try {
-                const parsed = new URL(encoded);
-                const fromSearch = parsed.searchParams.get("theme");
-                if (fromSearch) encoded = fromSearch;
+                encoded = _themeLinkPayload(new URL(encoded)) || encoded;
               } catch {}
-              try {
-                const payload = _decodeSharePayload(encoded);
-                if (!payload || typeof payload !== "object") {
-                  _showNotice(
-                    "Could not import theme: the shared string is invalid.",
-                    "error",
-                  );
-                  return;
-                }
-                if (payload._warnings && Array.isArray(payload._warnings))
-                  _showNotice(payload._warnings.join(" \n"), "info");
-                const safePayload = _sanitizeShareConfig(payload);
-                if (!safePayload) {
-                  _showNotice(
-                    "Could not import theme: the shared string is invalid.",
-                    "error",
-                  );
-                  return;
-                }
+              const safePayload = _readSharedTheme(encoded);
+              if (safePayload) {
                 _choiceAction(
                   "Import theme",
-                  `Found "${safePayload.name}". How do you want to import it?`,
+                  `Found "${safePayload.name}". How do you want to import it?${_sharedMediaNotice(safePayload.bg)}`,
                   [
                     {
                       label: "Load into current theme",
@@ -4590,7 +4575,7 @@ const ThemeEngine = (() => {
                   ],
                   (choice) => {
                     if (choice === "new") {
-                      _importSharedTheme(safePayload, {});
+                      _importSharedTheme(safePayload);
                     } else {
                       
                       const keepId = this._editingId;
@@ -4605,12 +4590,6 @@ const ThemeEngine = (() => {
                       );
                     }
                   },
-                );
-              } catch (e) {
-                _showNotice(
-                  "Could not import theme: the shared string is invalid. Error: " +
-                    e.message,
-                  "error",
                 );
               }
             },
@@ -4654,32 +4633,39 @@ const ThemeEngine = (() => {
       const previewBtn = document.getElementById("tePreviewBtn");
       if (previewBtn)
         previewBtn.addEventListener("click", () => this.previewFullscreen());
-      const moreBtn = document.getElementById("teMoreBtn");
       const footerMenu = document.getElementById("teFooterMenu");
       if (moreBtn && footerMenu) {
+        const setMenuOpen = (open) => {
+          footerMenu.classList.toggle("open", open);
+          footerMenu.inert = !open;
+          moreBtn.setAttribute("aria-expanded", String(open));
+        };
+        const wrap = footerMenu.parentElement;
         moreBtn.addEventListener("click", (e) => {
           e.stopPropagation();
-          footerMenu.classList.toggle("open");
+          setMenuOpen(!footerMenu.classList.contains("open"));
         });
         document.addEventListener("click", (e) => {
-          if (
-            footerMenu.classList.contains("open") &&
-            !e.target.closest(".te-footer-menu-wrap")
-          )
-            footerMenu.classList.remove("open");
+          if (!wrap.contains(e.target)) setMenuOpen(false);
         });
-        document.addEventListener("keydown", (e) => {
+        wrap.addEventListener("focusout", (e) => {
+          if (!wrap.contains(e.relatedTarget)) setMenuOpen(false);
+        });
+        wrap.addEventListener("keydown", (e) => {
           if (e.key === "Escape" && footerMenu.classList.contains("open")) {
-            e.stopImmediatePropagation();
-            footerMenu.classList.remove("open");
+            e.stopPropagation();
+            moreBtn.focus({ preventScroll: true });
+            setMenuOpen(false);
           }
         });
         footerMenu
           .querySelectorAll(".te-menu-item")
           .forEach((item) =>
-            item.addEventListener("click", () =>
-              footerMenu.classList.remove("open"),
-            ),
+            item.addEventListener("click", () => {
+              if (footerMenu.contains(document.activeElement))
+                moreBtn.focus({ preventScroll: true });
+              setMenuOpen(false);
+            }),
           );
       }
       
@@ -4712,28 +4698,21 @@ const ThemeEngine = (() => {
   };
 })();
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  if (WorkspaceBackup.startup && !await WorkspaceBackup.startup) return;
   if (typeof ThemeEngine === "undefined") return;
-  ThemeEngine.importThemeFromUrl();
   ThemeEngine.init();
   ThemeEngine.wireEditor();
+  ThemeEngine.importThemeFromUrl();
+  window.addEventListener("hashchange", () => ThemeEngine.importThemeFromUrl());
 });
 
-ThemeEngine.getActiveCustomThemeConfig = function () {
-  const id = localStorage.getItem("activeCustomThemeId");
-  if (!id) return null;
-  try {
-    const list = JSON.parse(localStorage.getItem("customThemes") || "[]");
-    return list.find((t) => t.id === id) || null;
-  } catch {
-    return null;
-  }
-};
+ThemeEngine.getActiveCustomThemeConfig = () => ThemeEngine.load();
 
 const SCENE_LIB_KEY = "sceneLibraryState";
 function _getNativeSceneState() {
   try {
-    return JSON.parse(localStorage.getItem(SCENE_LIB_KEY) || "null");
+    return JSON.parse(PomoraStorage.read(SCENE_LIB_KEY) || "null");
   } catch {
     return null;
   }
@@ -4742,7 +4721,7 @@ ThemeEngine.getNativeSceneState = _getNativeSceneState;
 
 function _tlAutoDetectEnabled() {
   try {
-    return localStorage.getItem("tlAutoDetectColors") !== "0";
+    return PomoraStorage.read("tlAutoDetectColors") !== "0";
   } catch (e) {
     return true;
   }
@@ -4789,16 +4768,13 @@ function _queueNativeScenePalette(sceneId, sceneOptions, sceneBgColor) {
 }
 
 function _persistNativeScene(sceneId, sceneOptions, sceneBgColor) {
-  try {
-    localStorage.setItem(
-      SCENE_LIB_KEY,
-      JSON.stringify({
-        sceneId,
-        sceneOptions: sceneOptions || {},
-        sceneBgColor: sceneBgColor || "",
-      }),
-    );
-  } catch (e) {}
+  const next = JSON.stringify({
+    sceneId,
+    sceneOptions: sceneOptions || {},
+    sceneBgColor: sceneBgColor || "",
+  });
+  return PomoraStorage.read(SCENE_LIB_KEY) === next ||
+    PomoraStorage.writePreference(SCENE_LIB_KEY, next);
 }
 ThemeEngine._persistNativeScene = _persistNativeScene;
 ThemeEngine.applyNativeScene = function (sceneId, sceneOptions, sceneBgColor) {
@@ -4818,6 +4794,7 @@ ThemeEngine.applyNativeScene = function (sceneId, sceneOptions, sceneBgColor) {
     return null;
   }
 
+  if (!_persistNativeScene(sceneId, sceneOptions, sceneBgColor)) return null;
   if (
     typeof ThemeEngine.getActiveCustomThemeConfig === "function" &&
     ThemeEngine.getActiveCustomThemeConfig()
@@ -4848,16 +4825,6 @@ ThemeEngine.applyNativeScene = function (sceneId, sceneOptions, sceneBgColor) {
   document.body.classList.remove(ThemeEngine.BODY_CLASS); 
   document.body.classList.add("scene-library-active");
 
-  try {
-    localStorage.setItem(
-      SCENE_LIB_KEY,
-      JSON.stringify({
-        sceneId,
-        sceneOptions: sceneOptions || {},
-        sceneBgColor: sceneBgColor || "",
-      }),
-    );
-  } catch (e) {}
   if (_tlAutoDetectEnabled())
     _queueNativeScenePalette(sceneId, sceneOptions, sceneBgColor);
   else ThemeEngine.applyNativePresetPalette();
@@ -4873,9 +4840,9 @@ ThemeEngine.updateNativeSceneOptions = function (sceneOptions, sceneBgColor) {
   };
 
   if (canvasEl && ThemeScenes.isActiveCanvas(canvasEl)) {
+    if (!_persistNativeScene(st.sceneId, sceneOptions, sceneBgColor)) return null;
     canvasEl.style.backgroundColor = sceneBgColor || "";
     ThemeScenes.updateOptions(opts);
-    _persistNativeScene(st.sceneId, sceneOptions, sceneBgColor);
     
     if (_tlAutoDetectEnabled())
       _queueNativeScenePalette(st.sceneId, sceneOptions, sceneBgColor);
@@ -4886,7 +4853,7 @@ ThemeEngine.updateNativeSceneOptions = function (sceneOptions, sceneBgColor) {
   return this.applyNativeScene(st.sceneId, sceneOptions, sceneBgColor);
 };
 ThemeEngine.deactivateNativeScene = function () {
-  localStorage.removeItem(SCENE_LIB_KEY);
+  if (_getNativeSceneState() && !PomoraStorage.writePreference(SCENE_LIB_KEY, null)) return false;
   document.body.classList.remove("scene-library-active");
 
   ThemeEngine._paletteToken++;

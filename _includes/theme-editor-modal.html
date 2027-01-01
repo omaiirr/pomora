@@ -68,7 +68,7 @@
       <div class="te-controls">
         <div class="te-tab-pane active" data-tab="bg">
           <div class="te-field">
-            <label class="te-label">Type</label>
+            <label for="teBgType" class="te-label">Type</label>
             <select id="teBgType" class="te-select">
               <option value="solid">Solid Color</option>
               <option value="gradient">Gradient</option>
@@ -79,8 +79,8 @@
           </div>
 
           <div id="teBgSolidGroup" class="te-field">
-            <label class="te-label">Color</label>
-            <div class="te-color-picker" data-for="teBgColor" role="button" tabindex="0">
+            <label for="teBgColor" class="te-label">Color</label>
+            <div class="te-color-picker" data-for="teBgColor" role="button" tabindex="0" aria-label="Background color">
               <div class="te-color-picker-swatch" style="background:#6366f1"></div>
               <div class="te-color-picker-info">
                 <span class="te-color-picker-label">Current</span>
@@ -88,11 +88,11 @@
               </div>
               <span class="te-color-picker-arrow">{% include svg/uo-line-chevron-down.svg %}</span>
             </div>
-            <input type="color" id="teBgColor" class="te-color-input-hidden" value="#6366f1" />
+            <input type="color" id="teBgColor" class="te-color-input-hidden" tabindex="-1" value="#6366f1"  aria-label="Background colour"/>
           </div>
 
           <div id="teBgGradientGroup" class="te-field" style="display: none">
-            <label class="te-label">Angle (deg)</label>
+            <label for="teGradAngle" class="te-label">Angle (deg)</label>
             <input
               type="range"
               id="teGradAngle"
@@ -103,8 +103,8 @@
             />
             <span id="teGradAngleVal" class="te-range-val">135°</span>
 
-            <label class="te-label" style="margin-top: 10px">Stop 1</label>
-            <div class="te-color-picker" data-for="teGradStop0" role="button" tabindex="0">
+            <label for="teGradStop0" class="te-label" style="margin-top: 10px">Stop 1</label>
+            <div class="te-color-picker" data-for="teGradStop0" role="button" tabindex="0" aria-label="Gradient stop 1 color">
               <div class="te-color-picker-swatch" style="background:#6366f1"></div>
               <div class="te-color-picker-info">
                 <span class="te-color-picker-label">Current</span>
@@ -112,10 +112,10 @@
               </div>
               <span class="te-color-picker-arrow">{% include svg/uo-line-chevron-down.svg %}</span>
             </div>
-            <input type="color" id="teGradStop0" class="te-color-input-hidden" value="#6366f1" />
+            <input type="color" id="teGradStop0" class="te-color-input-hidden" tabindex="-1" value="#6366f1" />
 
-            <label class="te-label" style="margin-top: 8px">Stop 2</label>
-            <div class="te-color-picker" data-for="teGradStop1" role="button" tabindex="0">
+            <label for="teGradStop1" class="te-label" style="margin-top: 8px">Stop 2</label>
+            <div class="te-color-picker" data-for="teGradStop1" role="button" tabindex="0" aria-label="Gradient stop 2 color">
               <div class="te-color-picker-swatch" style="background:#ec4899"></div>
               <div class="te-color-picker-info">
                 <span class="te-color-picker-label">Current</span>
@@ -123,12 +123,12 @@
               </div>
               <span class="te-color-picker-arrow">{% include svg/uo-line-chevron-down.svg %}</span>
             </div>
-            <input type="color" id="teGradStop1" class="te-color-input-hidden" value="#ec4899" />
+            <input type="color" id="teGradStop1" class="te-color-input-hidden" tabindex="-1" value="#ec4899" />
           </div>
 
           <div id="teBgImageGroup" class="te-field" style="display: none">
             <div class="te-tooltip-wrapper">
-              <label class="te-label" style="margin-bottom:0;flex-shrink:0;">Image URL</label><span
+              <label for="teImgUrl" class="te-label" style="margin-bottom:0;flex-shrink:0;">Image URL</label><span
                 class="te-tooltip-trigger"
                 tabindex="0"
                 role="tooltip"
@@ -143,7 +143,7 @@
               placeholder="https://example.com/image.jpg"
             />
             <div class="te-tooltip-wrapper" style="margin-top:8px;">
-              <label class="te-label" style="margin-bottom:0;flex-shrink:0;">Or upload</label>
+              <label for="teImgUpload" class="te-label" style="margin-bottom:0;flex-shrink:0;">Or upload</label>
               <span
                 class="te-tooltip-trigger"
                 tabindex="0"
@@ -165,7 +165,7 @@
               accept="image/*"
             />
             <div class="te-tooltip-wrapper" style="margin-top:8px;">
-              <label class="te-label" style="margin-bottom:0;flex-shrink:0;">Size</label>
+              <label for="teImgSize" class="te-label" style="margin-bottom:0;flex-shrink:0;">Size</label>
               <span
                 class="te-tooltip-trigger"
                 tabindex="0"
@@ -207,7 +207,7 @@
 
           <div id="teBgVideoGroup" class="te-field" style="display: none">
             <div class="te-tooltip-wrapper">
-              <label class="te-label" style="margin-bottom:0;flex-shrink:0;">Video URL</label>
+              <label for="teVideoUrl" class="te-label" style="margin-bottom:0;flex-shrink:0;">Video URL</label>
               <span class="te-tooltip-trigger" tabindex="0" role="tooltip" aria-label="Paste a direct link to a video file hosted online.">{% include svg/uo-line-info.svg %}</span>
               <div class="te-tooltip">Paste a direct link to a video file hosted online. Supports MP4, WebM, Ogg. Not compatible with YouTube or streaming URLs, which require iframe embedding.</div>
             </div>
@@ -217,14 +217,14 @@
               class="te-text-input"
               placeholder="https://example.com/video.mp4"
             />
-            <label class="te-label" style="margin-top: 8px">Or upload</label>
+            <label for="teVideoUpload" class="te-label" style="margin-top: 8px">Or upload</label>
             <input
               type="file"
               id="teVideoUpload"
               class="te-file-input"
               accept="video/*"
             />
-            <label class="te-label" style="margin-top: 8px"
+            <label for="teVideoOpacity" class="te-label" style="margin-top: 8px"
               >Video Opacity</label
             >
             <input
@@ -243,8 +243,8 @@
 
         <div class="te-tab-pane" data-tab="colors">
           <div class="te-field">
-            <label class="te-label">Accent</label>
-            <div class="te-color-picker" data-for="teColAccent" role="button" tabindex="0">
+            <label for="teColAccent" class="te-label">Accent</label>
+            <div class="te-color-picker" data-for="teColAccent" role="button" tabindex="0" aria-label="Accent color">
               <div class="te-color-picker-swatch" style="background:#6366f1"></div>
               <div class="te-color-picker-info">
                 <span class="te-color-picker-label">Current</span>
@@ -252,11 +252,11 @@
               </div>
               <span class="te-color-picker-arrow">{% include svg/uo-line-chevron-down.svg %}</span>
             </div>
-            <input type="color" id="teColAccent" class="te-color-input-hidden" value="#6366f1" />
+            <input type="color" id="teColAccent" class="te-color-input-hidden" tabindex="-1" value="#6366f1" />
           </div>
           <div class="te-field">
-            <label class="te-label">Text</label>
-            <div class="te-color-picker" data-for="teColText" role="button" tabindex="0">
+            <label for="teColText" class="te-label">Text</label>
+            <div class="te-color-picker" data-for="teColText" role="button" tabindex="0" aria-label="Text color">
               <div class="te-color-picker-swatch" style="background:#ffffff"></div>
               <div class="te-color-picker-info">
                 <span class="te-color-picker-label">Current</span>
@@ -264,11 +264,11 @@
               </div>
               <span class="te-color-picker-arrow">{% include svg/uo-line-chevron-down.svg %}</span>
             </div>
-            <input type="color" id="teColText" class="te-color-input-hidden" value="#ffffff" />
+            <input type="color" id="teColText" class="te-color-input-hidden" tabindex="-1" value="#ffffff" />
           </div>
           <div class="te-field">
-            <label class="te-label">Surface (modals)</label>
-            <div class="te-color-picker" data-for="teColSurface" role="button" tabindex="0">
+            <label for="teColSurface" class="te-label">Surface (modals)</label>
+            <div class="te-color-picker" data-for="teColSurface" role="button" tabindex="0" aria-label="Surface color">
               <div class="te-color-picker-swatch" style="background:#0f172a"></div>
               <div class="te-color-picker-info">
                 <span class="te-color-picker-label">Current</span>
@@ -276,11 +276,11 @@
               </div>
               <span class="te-color-picker-arrow">{% include svg/uo-line-chevron-down.svg %}</span>
             </div>
-            <input type="color" id="teColSurface" class="te-color-input-hidden" value="#0f172a" />
+            <input type="color" id="teColSurface" class="te-color-input-hidden" tabindex="-1" value="#0f172a" />
           </div>
           <div class="te-field">
-            <label class="te-label">Surface Text</label>
-            <div class="te-color-picker" data-for="teColSurfaceText" role="button" tabindex="0">
+            <label for="teColSurfaceText" class="te-label">Surface Text</label>
+            <div class="te-color-picker" data-for="teColSurfaceText" role="button" tabindex="0" aria-label="Surface text color">
               <div class="te-color-picker-swatch" style="background:#ffffff"></div>
               <div class="te-color-picker-info">
                 <span class="te-color-picker-label">Current</span>
@@ -288,11 +288,11 @@
               </div>
               <span class="te-color-picker-arrow">{% include svg/uo-line-chevron-down.svg %}</span>
             </div>
-            <input type="color" id="teColSurfaceText" class="te-color-input-hidden" value="#ffffff" />
+            <input type="color" id="teColSurfaceText" class="te-color-input-hidden" tabindex="-1" value="#ffffff" />
           </div>
           <div class="te-field">
-            <label class="te-label">Timer Display</label>
-            <div class="te-color-picker" data-for="teColTimer" role="button" tabindex="0">
+            <label for="teColTimer" class="te-label">Timer Display</label>
+            <div class="te-color-picker" data-for="teColTimer" role="button" tabindex="0" aria-label="Timer display color">
               <div class="te-color-picker-swatch" style="background:#ffffff"></div>
               <div class="te-color-picker-info">
                 <span class="te-color-picker-label">Current</span>
@@ -300,12 +300,12 @@
               </div>
               <span class="te-color-picker-arrow">{% include svg/uo-line-chevron-down.svg %}</span>
             </div>
-            <input type="color" id="teColTimer" class="te-color-input-hidden" value="#ffffff" />
+            <input type="color" id="teColTimer" class="te-color-input-hidden" tabindex="-1" value="#ffffff" />
 
           </div>
           <div class="te-field">
-            <label class="te-label">Subtitle Color</label>
-            <div class="te-color-picker" data-for="teColFocusMode" role="button" tabindex="0">
+            <label for="teColFocusMode" class="te-label">Subtitle Color</label>
+            <div class="te-color-picker" data-for="teColFocusMode" role="button" tabindex="0" aria-label="Subtitle color">
               <div class="te-color-picker-swatch" style="background:#6366f1"></div>
               <div class="te-color-picker-info">
                 <span class="te-color-picker-label">Current</span>
@@ -313,7 +313,7 @@
               </div>
               <span class="te-color-picker-arrow">{% include svg/uo-line-chevron-down.svg %}</span>
             </div>
-            <input type="color" id="teColFocusMode" class="te-color-input-hidden" value="#6366f1" />
+            <input type="color" id="teColFocusMode" class="te-color-input-hidden" tabindex="-1" value="#6366f1" />
             <input type="hidden" id="teColLogo" value="#ffffff" />
           </div>
 
@@ -343,8 +343,8 @@
             </div>
           </div>
           <div class="te-field">
-            <label class="te-label">Overlay Color</label>
-            <div class="te-color-picker" data-for="teOverColor" role="button" tabindex="0">
+            <label for="teOverColor" class="te-label">Overlay Color</label>
+            <div class="te-color-picker" data-for="teOverColor" role="button" tabindex="0" aria-label="Overlay color">
               <div class="te-color-picker-swatch" style="background:#000000"></div>
               <div class="te-color-picker-info">
                 <span class="te-color-picker-label">Current</span>
@@ -352,10 +352,10 @@
               </div>
               <span class="te-color-picker-arrow">{% include svg/uo-line-chevron-down.svg %}</span>
             </div>
-            <input type="color" id="teOverColor" class="te-color-input-hidden" value="#000000" />
+            <input type="color" id="teOverColor" class="te-color-input-hidden" tabindex="-1" value="#000000" />
           </div>
           <div class="te-field">
-            <label class="te-label">Opacity</label>
+            <label for="teOverOpacity" class="te-label">Opacity</label>
             <input
               type="range"
               id="teOverOpacity"
@@ -378,8 +378,11 @@
             id="teMoreBtn"
             class="te-btn te-btn-ghost te-more-btn"
             title="More options"
+            aria-label="More options"
+            aria-controls="teFooterMenu"
+            aria-expanded="false"
           >⋯</button>
-          <div class="te-footer-menu" id="teFooterMenu">
+          <div class="te-footer-menu" id="teFooterMenu" inert>
             <button
               id="tePreviewBtn"
               class="te-menu-item"
@@ -404,15 +407,15 @@
     </div>
   </div>
 
-  <div id="teSceneLibModal" class="te-scene-lib-modal">
+  <div id="teSceneLibModal" class="te-scene-lib-modal" role="dialog" aria-modal="true" aria-labelledby="teSceneLibTitle">
     <div class="te-scene-lib-backdrop"></div>
     <div class="te-scene-lib-panel">
       <div class="te-scene-lib-header">
         <div>
           <p class="te-scene-lib-eyebrow">Animated backgrounds</p>
-          <h3 class="te-scene-lib-title">Animated Themes</h3>
+          <h3 class="te-scene-lib-title" id="teSceneLibTitle">Animated Themes</h3>
         </div>
-        <button id="teSceneLibClose" class="te-scene-lib-close" type="button" title="Close">
+        <button id="teSceneLibClose" class="te-scene-lib-close" type="button" title="Close" aria-label="Close scene library">
           {% include svg/uo-line-close.svg %}
         </button>
       </div>
@@ -422,7 +425,7 @@
         type="search"
         placeholder="Search themes…"
         autocomplete="off"
-      />
+       aria-label="Search scenes"/>
       <div id="teSceneLibMoods" class="te-scene-lib-moods"></div>
       <div id="teSceneLibGrid" class="te-scene-grid te-scene-lib-grid"></div>
       <div id="teSceneLibCount" class="te-scene-lib-count"></div>

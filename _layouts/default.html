@@ -1,18 +1,11 @@
 <!doctype html>
 <html lang="en">
   <head>
-    {% include head.html %} {% include google-analytics.html %}
+    {% include head.html %}
   </head>
 
   <body>
-    {% if page.title == "Home" %}{% include particles-home.html %}{% endif %} {%
-    if page.title == "404" %}{% include particles-404.html %}{% endif %} {% if
-    page.title == "Page Moved" %}
-    <div id="particles-js" class="fullscreen">
-      <div class="jumbotron text-center">{{ content }}</div>
-    </div>
-    {% endif %} {% if page.title == "Pomora" %} {{ content }} {% elsif
-    page.title != "404" and page.title != "Page Moved" %}
+    {% if page.title == "Pomora" %} {{ content }} {% else %}
     <div class="container">
       <div class="row justify-content-center">
         <div class="col col-sm-10 col-md-8 col-lg-6">{{ content }}</div>
@@ -20,22 +13,39 @@
     </div>
     {% endif %}
 
-    <script src="{{ '/assets/js/bootstrap.min.js' | relative_url }}"></script>
-
-    {% if page.title != "404" and page.title != "Page Moved" %}
     <script src="{{ '/assets/js/darkmode.js' | relative_url }}"></script>
-    {% endif %} {% if page.title == "Pomora" %}
+
+    {% if page.title == "Pomora" %}
     <script src="{{ '/assets/js/scenes/core.js' | relative_url }}"></script>
+    <!-- Before the engine: anything that can post a notice needs the stack to
+         exist, and ThemeEngine._showNotice delegates to it (4.0). -->
+    <script src="{{ '/assets/js/notice.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/pomora-storage.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/study-notes.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/focus-mode.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/workspace-backup.js' | relative_url }}"></script>
     <script src="{{ '/assets/js/theme-engine.js' | relative_url }}"></script>
     <script src="{{ '/assets/js/theme-library.js' | relative_url }}"></script>
     <script src="{{ '/assets/js/stats-metrics.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/pomora-data.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/manual-session.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/ambient-audio.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/widgets.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/scratchpad.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/study-today.js' | relative_url }}"></script>
+    <!-- Before the panel: the tray's goals section reads the exam/weekly
+         targets through the bridge, and the store has to exist by then. -->
+    <script src="{{ '/assets/js/study-goals.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/study-panel.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/ics.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/ics-import.js' | relative_url }}"></script>
+    <!-- The planner calendar owns its own store and view; timer.js only opens
+         it and hands it the shared .ics download (4.2). -->
+    <script src="{{ '/assets/js/planner-calendar.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/google-calendar.js' | relative_url }}"></script>
+    <script src="{{ '/assets/js/outlook-calendar.js' | relative_url }}"></script>
     <script src="{{ '/assets/js/timer.js' | relative_url }}"></script>
     <script src="{{ '/assets/js/stopwatch.js' | relative_url }}"></script>
-    <script src="{{ '/assets/js/theme-storage.js' | relative_url }}"></script>
-    {% endif %} {% if page.title == "Home" or page.title == "404" or page.title
-    == "Page Moved" %}
-    <script src="{{ '/assets/js/particles.min.js' | relative_url }}"></script>
-    <script src="{{ '/assets/js/main.js' | relative_url }}"></script>
     {% endif %}
   </body>
 </html>

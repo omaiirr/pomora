@@ -1,10 +1,16 @@
-<div class="analytics-modal" id="statisticsModal">
+<div
+  class="analytics-modal"
+  id="statisticsModal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="analyticsTitle"
+>
   <div class="analytics-backdrop" id="analyticsBackdrop"></div>
   <div class="analytics-panel">
     <div class="analytics-header">
       <div class="analytics-header-left">
         <p class="analytics-eyebrow">Overview</p>
-        <h2 class="analytics-title">Study Analytics</h2>
+        <h2 class="analytics-title" id="analyticsTitle">Study Analytics</h2>
       </div>
       <button
         class="analytics-close"
@@ -188,15 +194,25 @@
         <p class="sessionlog-eyebrow">History</p>
         <h3 class="sessionlog-title" id="sessionLogTitle">Session Log</h3>
       </div>
-      <button
-        id="sessionLogClose"
-        class="sessionlog-close"
-        type="button"
-        title="Close"
-        aria-label="Close session log"
-      >
-        {% include svg/uo-line-close.svg %}
-      </button>
+      <div class="sessionlog-header-actions">
+        <button
+          id="sessionLogAddBtn"
+          class="sessionlog-add"
+          type="button"
+          data-manual-session-entry
+        >
+          {% include svg/uo-line-plus.svg %} Add session
+        </button>
+        <button
+          id="sessionLogClose"
+          class="sessionlog-close"
+          type="button"
+          title="Close"
+          aria-label="Close session log"
+        >
+          {% include svg/uo-line-close.svg %}
+        </button>
+      </div>
     </div>
     <p class="sessionlog-summary" id="sessionLogSummary"></p>
     <div class="sessionlog-list" id="sessionLogList"></div>

@@ -1,4 +1,3 @@
-/* Theme Editor modal styles */
 :root {
   --te-z: 9999;
 }
@@ -12,7 +11,7 @@
   justify-content: center;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.28s ease;
+  transition: opacity var(--mo-base) var(--mo-ease);
 }
 
 .te-modal.open {
@@ -43,10 +42,7 @@
   display: flex;
   flex-direction: column;
   transform: translateY(20px) scale(0.97);
-  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
-  /* The accent halo is added by the winning per-id rules below
-     (`#themeEditorModal .te-panel`, `#teSceneLibModal .te-panel`) and by the
-     Theme Library's own `.tl-panel` register, so it lives in one place each. */
+  transition: transform var(--mo-slow) var(--mo-enter);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4);
 }
 
@@ -65,7 +61,7 @@
 }
 
 .te-eyebrow {
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -92,7 +88,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s;
+  transition: all var(--mo-fast) var(--mo-ease);
   flex-shrink: 0;
   font-size: 1.25rem;
   line-height: 0;
@@ -131,7 +127,7 @@
   border-radius: 9px;
   cursor: pointer;
   font-size: 0.85rem;
-  transition: all 0.2s;
+  transition: all var(--mo-fast) var(--mo-ease);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -192,9 +188,8 @@
   padding: 24px 16px 20px;
   border-radius: 16px;
   background: rgba(0, 0, 0, 0.4);
-  transition:
-    background 0.3s,
-    color 0.3s;
+  transition: background var(--mo-base) var(--mo-ease),
+    color var(--mo-base) var(--mo-ease);
   position: relative;
   overflow: hidden;
   min-height: 220px;
@@ -226,7 +221,7 @@
   border-radius: 999px;
   color: rgba(255, 255, 255, 0.55);
   cursor: default;
-  transition: all 0.2s;
+  transition: all var(--mo-fast) var(--mo-ease);
 }
 
 .te-preview-mode.active {
@@ -343,84 +338,7 @@
   text-transform: uppercase;
   color: var(--th-accent);
   opacity: 0.86;
-  transition: color 0.3s;
-}
-
-.te-color-preview-section {
-  margin-top: 16px;
-  padding: 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.te-color-preview-title {
-  margin-bottom: 10px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.te-color-preview-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(10, 18, 34, 0.95);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
-}
-
-.te-color-preview-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-
-.te-color-preview-chip,
-.te-color-preview-pill {
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-
-.te-color-preview-chip {
-  background: #6366f1;
-  color: #fff;
-  text-transform: uppercase;
-}
-
-.te-color-preview-pill {
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.06);
-  color: #e2e8f0;
-}
-
-.te-color-preview-modal {
-  border-radius: 12px;
-  padding: 12px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.te-color-preview-modal-title {
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  opacity: 0.65;
-  margin-bottom: 4px;
-}
-
-.te-color-preview-modal-body {
-  font-size: 0.82rem;
-  line-height: 1.45;
-  opacity: 0.85;
+  transition: color var(--mo-base) var(--mo-ease);
 }
 
 .te-preview-canvas {
@@ -440,7 +358,7 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #fff;
-  transition: color 0.3s;
+  transition: color var(--mo-base) var(--mo-ease);
   line-height: 1;
   letter-spacing: -0.03em;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
@@ -455,7 +373,7 @@
   padding: 10px 28px;
   border-radius: 999px;
   color: #fff;
-  transition: background 0.3s, transform 0.2s;
+  transition: background var(--mo-base) var(--mo-ease), transform var(--mo-fast) var(--mo-ease);
   cursor: default;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
 }
@@ -537,7 +455,7 @@
   background: rgba(255, 255, 255, 0.04);
   color: #f8fafc;
   font-size: 0.85rem;
-  transition: border-color 0.2s;
+  transition: border-color var(--mo-fast) var(--mo-ease);
 }
 
 .te-text-input::placeholder {
@@ -566,7 +484,7 @@
   cursor: pointer;
   font-size: 0.78rem;
   margin-right: 8px;
-  transition: background 0.2s;
+  transition: background var(--mo-fast) var(--mo-ease);
 }
 
 .te-file-input::file-selector-button:hover {
@@ -594,7 +512,7 @@
   background: rgba(255, 255, 255, 0.14);
   outline: none;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background var(--mo-fast) var(--mo-ease);
 }
 
 .te-range:hover {
@@ -610,7 +528,7 @@
   border: 2px solid #fff;
   cursor: grab;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
-  transition: transform 0.15s, box-shadow 0.15s;
+  transition: transform var(--mo-fast) var(--mo-ease), box-shadow var(--mo-fast) var(--mo-ease);
 }
 
 .te-range::-webkit-slider-thumb:hover {
@@ -661,7 +579,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.03);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--mo-fast) var(--mo-ease);
   color: rgba(255, 255, 255, 0.7);
 }
 
@@ -869,18 +787,6 @@
     auto,
     14px 100%,
     22px 100%;
-}
-
-.te-scene-thumb--flourish {
-  background:
-    linear-gradient(135deg, #020617, #1e1b4b),
-    linear-gradient(
-      100deg,
-      transparent 20%,
-      rgba(226, 232, 240, 0.45) 40%,
-      rgba(226, 232, 240, 0.1) 60%,
-      transparent 80%
-    );
 }
 
 .te-scene-thumb--starorbit {
@@ -1101,10 +1007,8 @@
 }
 
 .te-scene-thumb--blossomstorm {
-  background: linear-gradient(180deg, #1a1230, #2a1a42),
-    radial-gradient(ellipse 20% 30% at 22% 40%, rgba(249, 168, 212, 0.85), transparent 70%),
-    radial-gradient(circle at 80% 15%, rgba(250, 240, 255, 0.6) 4px, transparent 7px);
-  background-size: auto, 110px 110px, 80px 80px;
+  background: radial-gradient(ellipse at 82% 8%, #71315c, transparent 56%),
+    radial-gradient(ellipse at 15% 92%, #642548, transparent 58%), #020617;
 }
 
 .te-scene-thumb--meteor {
@@ -1147,10 +1051,9 @@
 }
 
 .te-scene-thumb--lighttunnel {
-  background: radial-gradient(circle at 72% 24%, #f4f1ff 0 5px, rgba(210, 220, 255, 0.5) 6px, transparent 12px),
-    radial-gradient(ellipse at 38% 68%, rgba(158, 172, 220, 0.75) 16%, transparent 58%),
-    radial-gradient(ellipse at 68% 52%, rgba(110, 125, 190, 0.6) 15%, transparent 52%);
-  background-color: #0a1024;
+  background:
+    radial-gradient(ellipse at 74% 34%, #385b8b 0%, #122746 18%, transparent 51%),
+    linear-gradient(125deg, #020617 28%, #142b50 75%, #080e24);
 }
 
 .te-scene-thumb--fireworks {
@@ -1166,11 +1069,27 @@
 }
 
 .te-scene-thumb--cloudsea {
-  background: linear-gradient(180deg, #0a0e1f 0 35%, #2b2350 55%, #8a6aa0 72%, #141225 73%);
+  background: radial-gradient(ellipse at 77% 72%, #5b7798, transparent 50%),
+    radial-gradient(ellipse at 28% 110%, #3b729e, transparent 52%),
+    linear-gradient(#0b1221 25%, #0f172a 64%, #21476a);
 }
 
 .te-scene-thumb--dunes {
   background: linear-gradient(180deg, #2a1d3a 0 28%, #c98f63 40%, #d9a95f 55%, #b98a4a 100%);
+}
+
+.te-scene-thumb--glasshouse {
+  background: radial-gradient(ellipse at 88% 8%, #596b47, transparent 62%),
+    linear-gradient(145deg, #091713 44%, #203d30);
+}
+
+.te-scene-thumb--silkcurrent {
+  background: linear-gradient(137deg, #713850, #211621 44% 59%, #704156);
+}
+
+.te-scene-thumb--circuitgarden {
+  background: radial-gradient(ellipse at 100% 90%, #615036, transparent 55%),
+    linear-gradient(128deg, #352921, #111d1c 46%);
 }
 
 .te-scene-label {
@@ -1178,7 +1097,6 @@
   font-weight: 600;
 }
 
-/* Featured shelf + view-all */
 .te-featured-shelf {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1200,7 +1118,7 @@
   font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--mo-fast) var(--mo-ease);
   margin-bottom: 12px;
 }
 
@@ -1211,7 +1129,6 @@
   color: #e0e7ff;
 }
 
-/* Static scene-preview thumbnail frame */
 .te-scene-frame {
   position: absolute;
   inset: 0;
@@ -1220,7 +1137,6 @@
   border-radius: 6px;
 }
 
-/* Hover preview — live animated preview of a hovered scene card */
 .te-hover-preview {
   position: fixed;
   z-index: 400;
@@ -1233,7 +1149,7 @@
   opacity: 0;
   pointer-events: none;
   transform: translateY(6px) scale(0.98);
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition: opacity var(--mo-fast) var(--mo-ease), transform var(--mo-fast) var(--mo-ease);
 }
 
 .te-hover-preview.open {
@@ -1259,7 +1175,6 @@
   color: rgba(255, 255, 255, 0.75);
 }
 
-/* Scene library modal — matches the site's settings-modals pattern */
 .te-scene-lib-modal {
   position: fixed;
   inset: 0;
@@ -1269,7 +1184,7 @@
   justify-content: center;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.28s ease;
+  transition: opacity var(--mo-base) var(--mo-ease);
 }
 
 .te-scene-lib-modal.open {
@@ -1296,7 +1211,7 @@
   border-radius: var(--uo-radius-lg);
   padding: 26px 28px 20px;
   transform: translateY(24px) scale(0.97);
-  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform var(--mo-slow) var(--mo-enter);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4);
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
@@ -1315,7 +1230,7 @@
 
 .te-scene-lib-eyebrow {
   margin: 0 0 3px;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1341,7 +1256,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s;
+  transition: all var(--mo-fast) var(--mo-ease);
   flex-shrink: 0;
 }
 
@@ -1362,7 +1277,7 @@
   font-size: 0.85rem;
   margin-bottom: 12px;
   outline: none;
-  transition: border-color 0.2s, background 0.2s;
+  transition: border-color var(--mo-fast) var(--mo-ease), background var(--mo-fast) var(--mo-ease);
 }
 
 .te-scene-lib-search::placeholder {
@@ -1384,14 +1299,14 @@
 
 .te-lib-mood {
   padding: 6px 14px;
-  border-radius: 999px;
+  border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.05);
   color: rgba(255, 255, 255, 0.6);
   font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--mo-fast) var(--mo-ease);
 }
 
 .te-lib-mood:hover {
@@ -1434,7 +1349,6 @@
   text-align: center;
 }
 
-/* Toggle switch (checkbox options like Curtain Style / Shooting Stars) */
 .te-toggle-row {
   display: flex;
   align-items: center;
@@ -1459,7 +1373,7 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  transition: background 0.2s, border-color 0.2s;
+  transition: background var(--mo-fast) var(--mo-ease), border-color var(--mo-fast) var(--mo-ease);
   flex-shrink: 0;
 }
 
@@ -1471,7 +1385,7 @@
   height: 15px;
   border-radius: 50%;
   background: #cbd5e1;
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s;
+  transition: transform var(--mo-fast) var(--mo-enter), background var(--mo-fast) var(--mo-ease);
 }
 
 .te-toggle-row input[type="checkbox"]:checked + .te-toggle-track {
@@ -1492,14 +1406,13 @@
   font-size: 0.78rem;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.55);
-  transition: color 0.2s;
+  transition: color var(--mo-fast) var(--mo-ease);
 }
 
 .te-toggle-row input[type="checkbox"]:checked ~ .te-toggle-state {
   color: #c7d2fe;
 }
 
-/* Scene option select (e.g. leaf type) */
 .te-scene-select {
   width: 100%;
   box-sizing: border-box;
@@ -1516,8 +1429,6 @@
   border-color: rgba(99, 102, 241, 0.6);
 }
 
-/* Color picker card */
-/* Compact inline variant for tight spaces */
 .te-color-picker--compact {
   gap: 6px;
   padding: 3px 8px;
@@ -1528,7 +1439,7 @@
   cursor: pointer;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.03);
-  transition: all 0.2s ease;
+  transition: all var(--mo-fast) var(--mo-ease);
   user-select: none;
   align-items: center;
 }
@@ -1553,7 +1464,7 @@
   border-radius: 5px;
   border-width: 1.5px;
   flex-shrink: 0;
-  transition: background 0.25s ease;
+  transition: background var(--mo-base) var(--mo-ease);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 
@@ -1581,7 +1492,7 @@
   color: rgba(255, 255, 255, 0.2);
   margin-left: 2px;
   flex-shrink: 0;
-  transition: transform 0.2s ease;
+  transition: transform var(--mo-fast) var(--mo-ease);
 }
 
 .te-color-picker--compact:hover .te-color-picker-arrow {
@@ -1605,7 +1516,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.03);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--mo-fast) var(--mo-ease);
   user-select: none;
 }
 
@@ -1629,7 +1540,7 @@
   border-radius: 8px;
   border: 2px solid rgba(255, 255, 255, 0.15);
   flex-shrink: 0;
-  transition: background 0.25s ease;
+  transition: background var(--mo-base) var(--mo-ease);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
@@ -1642,7 +1553,7 @@
 }
 
 .te-color-picker-label {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1655,13 +1566,13 @@
   font-family: monospace;
   color: #e2e8f0;
   letter-spacing: 0.02em;
-  transition: color 0.25s ease;
+  transition: color var(--mo-base) var(--mo-ease);
 }
 
 .te-color-picker-arrow {
   font-size: 0.6rem;
   color: rgba(255, 255, 255, 0.25);
-  transition: transform 0.2s ease;
+  transition: transform var(--mo-fast) var(--mo-ease);
   flex-shrink: 0;
 }
 
@@ -1670,7 +1581,7 @@
 }
 
 .te-scene-bg-label {
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1684,8 +1595,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  /* centred over the centred preset tiles, and kept centred after the library
-     took its own left register (the builder inherits the same rule) */
   text-align: center;
   gap: 6px;
   margin-top: 12px;
@@ -1704,7 +1613,6 @@
   display: inline-flex;
 }
 
-/* Scene presets */
 .te-scene-bg-presets {
   display: flex;
   flex-wrap: wrap;
@@ -1718,7 +1626,7 @@
   border-radius: 6px;
   border: 2px solid rgba(255, 255, 255, 0.1);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--mo-fast) var(--mo-ease);
   position: relative;
   flex-shrink: 0;
   outline: none;
@@ -1743,7 +1651,6 @@
   transform: translateY(-1px);
 }
 
-/* Lighter border ring for very dark swatches so they're distinguishable from bg */
 .te-scene-bg-swatch[data-color="#000000"],
 .te-scene-bg-swatch[data-color="#050510"],
 .te-scene-bg-swatch[data-color="#0a0015"],
@@ -1753,7 +1660,6 @@
   border-color: rgba(255, 255, 255, 0.18);
 }
 
-/* Checkmark on active swatch */
 .te-scene-bg-swatch.active::after {
   content: "✓";
   position: absolute;
@@ -1809,18 +1715,12 @@
   display: block;
 }
 
-/* On the pairing row the add tile is the same box as a pair tile (56×30), not
-   a 28px square: it reads as one more tile in the family instead of a stray
-   control under it (user, 2026-10-21). The row has `width: 100%`, so this tile
-   wraps onto its own centred line. */
 .te-scene-combo-row + .te-scene-bg-swatch--custom {
   width: 56px;
   height: 36px;
   border-radius: 7px;
 }
 
-/* Saved presets: the swatch keeps its 28px box and the remove button rides the
-   corner, so the colour still owns the whole tile. */
 .te-swatch-wrap {
   position: relative;
   display: inline-flex;
@@ -1843,7 +1743,7 @@
   color: rgba(255, 255, 255, 0.75);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.14s ease, background 0.14s ease, color 0.14s ease;
+  transition: opacity var(--mo-fast) var(--mo-ease), background var(--mo-fast) var(--mo-ease), color var(--mo-fast) var(--mo-ease);
   z-index: 2;
 }
 
@@ -1872,15 +1772,10 @@
   color: #a5b4fc;
 }
 
-/* No `content: "+"` on the active state either: the line glyph is the only
-   plus now, and a pseudo-element one would double it (2026-10-21). */
 .te-scene-bg-swatch--custom.active::after {
   content: none;
 }
 
-/* Shell colours (fireworks): Multi-Colored, the single-colour presets, and any
-   custom pick. The row IS the firing order, so it reads left to right like a
-   set list — a chip carries an × once it is part of the show (2026-10-21). */
 .te-shell-colors {
   display: flex;
   flex-direction: column;
@@ -1899,19 +1794,16 @@
   gap: 6px;
   height: 28px;
   padding: 0 10px 0 9px;
-  /* Not a full pill. Every other control in this panel is a 8-9px rounded
-     rect (inputs, cards, swatches, tabs); at 999px the shells read as a
-     different design language bolted onto the row (user, 2026-10-21). */
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
   color: rgba(255, 255, 255, 0.72);
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 500;
   letter-spacing: 0.01em;
   cursor: pointer;
   outline: none;
-  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+  transition: border-color var(--mo-fast) var(--mo-ease), background var(--mo-fast) var(--mo-ease), color var(--mo-fast) var(--mo-ease);
 }
 
 .te-shell-chip:hover {
@@ -1978,7 +1870,6 @@
   display: block;
 }
 
-/* Combined line+accent combo swatches (split half-and-half) */
 .te-scene-combo-swatch {
   /* 56×36: the middle of the tile is a real target ("apply both"), and the
      extra height closes the size gap to the shell chips above (28px tall), so
@@ -1990,7 +1881,7 @@
   border-radius: 7px;
   border: 2px solid rgba(255, 255, 255, 0.1);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--mo-fast) var(--mo-ease);
   position: relative;
   flex-shrink: 0;
   outline: none;
@@ -2026,7 +1917,6 @@
   transform: translateY(-1px);
 }
 
-/* Suggested pair rows (background + a scene color option) */
 .te-scene-combo-row {
   display: flex;
   flex-wrap: wrap;
@@ -2050,9 +1940,6 @@
   filter: brightness(1.25);
 }
 
-/* The seam is its own control: it applies BOTH halves of the pair. Overlaid on
-   the 50/50 split so the pair still reads as one tile, and named in its
-   tooltip so the extra target is discoverable. */
 .te-scene-combo-swatch .te-combo-both {
   position: absolute;
   left: 50%;
@@ -2074,7 +1961,7 @@
     rgba(255, 255, 255, 0.22),
     rgba(255, 255, 255, 0)
   );
-  transition: background 0.15s ease;
+  transition: background var(--mo-fast) var(--mo-ease);
 }
 
 .te-scene-combo-swatch .te-combo-both:hover,
@@ -2108,7 +1995,7 @@
   color: rgba(255, 255, 255, 0.78);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.14s ease, background 0.14s ease, color 0.14s ease;
+  transition: opacity var(--mo-fast) var(--mo-ease), background var(--mo-fast) var(--mo-ease), color var(--mo-fast) var(--mo-ease);
   z-index: 3;
 }
 
@@ -2148,8 +2035,6 @@
   border-left: 1px solid rgba(255, 255, 255, 0.16);
 }
 
-/* Selected ring per half, so a mixed pair (bg from one tile, wing from
-   another) shows both halves highlighted */
 .te-scene-combo-swatch .te-combo-half.active {
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.95),
     inset 0 0 0 3px rgba(99, 102, 241, 0.55);
@@ -2166,7 +2051,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   padding: 3px 7px;
-  font-size: 0.6rem;
+  font-size: 0.7rem;
   color: rgba(255, 255, 255, 0.75);
   pointer-events: none;
   z-index: 10;
@@ -2230,7 +2115,7 @@
   opacity: 0;
   pointer-events: none;
   transform: translateY(6px);
-  transition: all 0.2s ease;
+  transition: all var(--mo-fast) var(--mo-ease);
   z-index: 20;
 }
 
@@ -2249,7 +2134,7 @@
   color: rgba(255, 255, 255, 0.75);
   font-size: 0.85rem;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--mo-fast) var(--mo-ease), color var(--mo-fast) var(--mo-ease);
 }
 
 .te-menu-item:hover {
@@ -2264,7 +2149,7 @@
   cursor: pointer;
   font-weight: 600;
   font-size: 0.86rem;
-  transition: all 0.2s;
+  transition: all var(--mo-fast) var(--mo-ease);
 }
 
 .te-btn-primary {
@@ -2318,7 +2203,7 @@
   cursor: help;
   border: 1px solid rgba(255, 255, 255, 0.12);
   flex-shrink: 0;
-  transition: all 0.2s;
+  transition: all var(--mo-fast) var(--mo-ease);
   line-height: 1;
   text-decoration: none;
   font-family: inherit;
@@ -2365,8 +2250,6 @@
   max-width: min(90vw, 360px);
   padding: 12px 14px;
   border-radius: 12px;
-  /* Bound to the shared dialog tokens so a custom/olive theme repaints the
-     toast too (user, 2026-10-11). */
   border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
   background: var(--surface-bg, rgba(10, 18, 34, 0.96));
   color: var(--text-main, #f8fafc);
@@ -2374,7 +2257,7 @@
   pointer-events: auto;
   transform: translateY(8px);
   opacity: 0;
-  transition: all 0.2s ease;
+  transition: all var(--mo-fast) var(--mo-ease);
 }
 
 .te-toast.show {
@@ -2404,12 +2287,7 @@
   line-height: 1.4;
 }
 
-/* ── System-popup shell (.te-confirm-*): extracted 2026-10-05 to
-   timer.css §Surface 3 so both dialog families share one tokenized
-   shell. (Includes the popup-* keyframes that lived here — timer.css
-   defines the same ones, and both sheets always load.) ── */
 
-/* ── Custom theme list (Expanded Settings) ── */
 .te-theme-row {
   display: flex;
   align-items: center;
@@ -2418,7 +2296,7 @@
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 10px;
-  transition: all 0.15s;
+  transition: all var(--mo-fast) var(--mo-ease);
 }
 .te-theme-row:hover {
   background: rgba(255, 255, 255, 0.07);
@@ -2442,7 +2320,7 @@
   text-align: left;
   cursor: pointer;
   border-radius: 6px;
-  transition: color 0.15s;
+  transition: color var(--mo-fast) var(--mo-ease);
 }
 .te-theme-row-apply:hover {
   color: #fff;
@@ -2457,14 +2335,14 @@
 }
 .te-theme-row-active {
   flex-shrink: 0;
-  font-size: 0.6rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: #c7d2fe;
   background: rgba(99, 102, 241, 0.2);
   border: 1px solid rgba(99, 102, 241, 0.35);
-  border-radius: 999px;
+  border-radius: 6px;
   padding: 2px 8px;
 }
 .te-theme-row-menu-wrap {
@@ -2484,7 +2362,7 @@
   font-size: 1.05rem;
   line-height: 1;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all var(--mo-fast) var(--mo-ease);
 }
 .te-theme-row-more:hover {
   background: rgba(255, 255, 255, 0.1);
@@ -2510,7 +2388,7 @@
   opacity: 0;
   pointer-events: none;
   transform: translateY(6px);
-  transition: all 0.2s ease;
+  transition: all var(--mo-fast) var(--mo-ease);
   z-index: 20;
 }
 .te-theme-row-menu.open {
@@ -2553,14 +2431,15 @@
 
   .te-panel {
     width: 100%;
-    max-height: 100vh;
-    min-height: 100vh;
+    height: 100%;
+    max-height: 100%;
     border-radius: 0;
     padding: 18px;
   }
 
   .te-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
     overflow-y: auto;
   }
 
@@ -2571,6 +2450,7 @@
   }
 
   .te-controls {
+    overflow-y: visible;
     padding-right: 0;
   }
 
@@ -2584,11 +2464,6 @@
     flex-wrap: wrap;
   }
 }
-/* ═══════════════════════════════════════════════════════════
-   Theme Library modal (tl-*) — opened from the theme pickers.
-   Mirrors the builder's scene-library panel; shares the
-   .te-scene-grid / .te-scene-card / .te-scene-thumb card styles.
-   ═══════════════════════════════════════════════════════════ */
 /* The library is slotted into the page wrapper, whose timer column is centred,
    so `.tl-section-label`, `.te-label` and every scene-option label inherited
    `text-align: center` (2026-10-19 sitewide census). A dialog owns its text
@@ -2601,11 +2476,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  /* own text register — see the note above */
   text-align: left;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.28s ease;
+  transition: opacity var(--mo-base) var(--mo-ease);
 }
 
 .tl-modal.open {
@@ -2625,10 +2499,6 @@
   z-index: 1;
   width: min(94vw, 1020px);
   max-height: 86vh;
-  /* v3 layout: header fixed at the top, then a two-column body — the preset
-     grid on the left, the Animated Scene panel (live preview + the same
-     controls the builder shows) on the right, so a picked preset is editable
-     in place without leaving the modal. */
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -2637,7 +2507,7 @@
   border-radius: var(--uo-radius-lg);
   padding: 26px 28px 20px;
   transform: translateY(24px) scale(0.97);
-  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform var(--mo-slow) var(--mo-enter);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4);
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
@@ -2656,7 +2526,7 @@
 
 .tl-eyebrow {
   margin: 0 0 3px;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -2674,9 +2544,6 @@
   background: rgba(255, 255, 255, 0.06);
   border: none;
   color: rgba(255, 255, 255, 0.7);
-  /* Family close contract: 34px flex-centred circle + the shared 16px
-     `uo-line-close` glyph. This used to be the one close in the app that did
-     not match — a 30px 9px-radius square with a text ✕. */
   width: 34px;
   height: 34px;
   border-radius: 50%;
@@ -2684,7 +2551,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  transition: background var(--mo-fast) var(--mo-ease), color var(--mo-fast) var(--mo-ease), transform var(--mo-fast) var(--mo-ease);
 }
 .tl-close svg {
   display: block;
@@ -2723,15 +2590,15 @@
 
 .tl-filter-pill {
   padding: 5px 13px;
-  border-radius: 999px;
+  border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
   color: rgba(255, 255, 255, 0.65);
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease,
-    border-color 0.18s ease;
+  transition: background var(--mo-fast) var(--mo-ease), color var(--mo-fast) var(--mo-ease),
+    border-color var(--mo-fast) var(--mo-ease);
 }
 
 .tl-filter-pill:hover {
@@ -2745,9 +2612,6 @@
   border-color: transparent;
 }
 
-/* Two-column body: browse on the left, the scene panel on the right. The body
-   (not a section) is the flex child that absorbs the panel's remaining height,
-   so the grid scrolls instead of pushing anything out of view. */
 .tl-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -2825,7 +2689,6 @@
   line-height: 1.5;
   color: rgba(255, 255, 255, 0.45);
 }
-/* The shared panel (scene-panel.html) stacks its controls in the column. */
 .tl-panel-fields {
   min-height: 0;
 }
@@ -2851,7 +2714,7 @@
 
 .tl-section-label {
   margin: 0 0 10px;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -2859,15 +2722,15 @@
 }
 .tl-editor-reset {
   padding: 4px 11px;
-  border-radius: 999px;
+  border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
   color: rgba(255, 255, 255, 0.65);
   font-size: 0.74rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease,
-    border-color 0.18s ease;
+  transition: background var(--mo-fast) var(--mo-ease), color var(--mo-fast) var(--mo-ease),
+    border-color var(--mo-fast) var(--mo-ease);
 }
 .tl-editor-reset:hover {
   color: #fff;
@@ -2877,10 +2740,6 @@
   display: none;
 }
 
-/* Commit bar (user, 2026-10-18): Reset + Apply moved out of the panel head
-   into a footer that closes the modal. The panel is a flex column, so the bar
-   sits on the bottom edge and absorbs the empty strip that used to trail the
-   last control; the controls the buttons act on are now directly above them. */
 .tl-footer {
   flex: none;
   display: flex;
@@ -2911,10 +2770,7 @@
 }
 .tl-apply-btn {
   padding: 4px 13px;
-  border-radius: 999px;
-  /* The library's one committing control follows the active palette, like the
-     rest of the app's accent vocabulary — the indigo literals here were the
-     last fixed CTA in a theme-aware modal (user, 2026-10-18). */
+  border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--th-accent, #6366f1) 50%, transparent);
   background: color-mix(in srgb, var(--th-accent, #6366f1) 22%, transparent);
   color: color-mix(in srgb, var(--th-accent, #6366f1) 40%, #ffffff);
@@ -2922,10 +2778,9 @@
   font-weight: 700;
   letter-spacing: 0.02em;
   cursor: pointer;
-  transition:
-    background 0.18s ease,
-    color 0.18s ease,
-    border-color 0.18s ease;
+  transition: background var(--mo-fast) var(--mo-ease),
+    color var(--mo-fast) var(--mo-ease),
+    border-color var(--mo-fast) var(--mo-ease);
 }
 .tl-apply-btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--th-accent, #6366f1) 40%, transparent);
@@ -2944,10 +2799,11 @@
   display: none;
 }
 
-/* Narrow screens: stack the browse column over the scene panel. */
 @media (max-width: 900px) {
   .tl-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    align-content: start;
     overflow-y: auto;
   }
   .tl-scene-panel {
@@ -2962,7 +2818,14 @@
   }
 }
 
-/* "Open theme library" buttons beneath the theme-option grids */
+@media (max-width: 640px) {
+  :is(.te-close, .te-scene-lib-close, .tl-close, .te-tab-btn, .te-footer-actions button,
+      .te-lib-mood, .tl-filter-pill, .tl-footer-actions button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 .open-theme-library-btn {
   margin-top: 10px;
   width: 100%;
@@ -2978,8 +2841,8 @@
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease,
-    color 0.18s ease;
+  transition: background var(--mo-fast) var(--mo-ease), border-color var(--mo-fast) var(--mo-ease),
+    color var(--mo-fast) var(--mo-ease);
 }
 
 .open-theme-library-btn:hover {
@@ -2988,38 +2851,20 @@
   color: #fff;
 }
 
-/* Scene badge on scene-derived custom themes in the builder lists */
 .te-theme-row-scene-badge {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 999px;
+  border-radius: 6px;
   padding: 1px 7px;
   margin-left: 8px;
   white-space: nowrap;
 }
 
 /*._UO-S6-START_*/
-/* ═══════════════════════════════════════════════════════════
-   SURFACE 6 — theme editor chrome (built 2026-10-10; revised same day
-   after the user's first look).
-   Refined vocabulary on the ORIGINAL structure (spec §4.6): panel +
-   preview-frame radii on the --uo-* scale, accent-soft tab states, tinted
-   secondary chrome, NEUTRAL card elevation. Tab PANES and their controls
-   keep their own logic — chrome only. Theme-adaptive via local --s6-*
-   vars re-mapped under body.custom-theme-active. No ids, class names,
-   data-* attrs or close chains touched.
-   GATE-1 FEEDBACK APPLIED (2026-10-10, user): NO GLOW — the accent halo
-   under the primary button is gone (its --s6-glow var with it); the
-   gradient fill stays because the ORIGINAL .te-btn-primary was already a
-   gradient. Separator hairlines were far more prominent than the original
-   rgba(255,255,255,.07) weight, so the tinted separator is dialled back to
-   ~.13 alpha — about the original weight, with a blue cast.
-   Strip via lab/zz-uo-remove-uos.mjs.
-   ═══════════════════════════════════════════════════════════ */
 .te-modal,
 .tl-modal {
   --s6-accent: #6366f1;
@@ -3033,7 +2878,7 @@
   --s6-secondary-border: rgba(123, 139, 178, 0.25);
   --s6-hairline: rgba(123, 139, 178, 0.13);
   --s6-elev: 0 18px 50px rgba(0, 0, 0, 0.35), 0 2px 10px rgba(0, 0, 0, 0.3);
-  --s6-ease: 0.18s var(--uo-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+  --s6-ease: var(--mo-fast) var(--mo-ease);
 }
 body.custom-theme-active .te-modal,
 body.custom-theme-active .tl-modal {
@@ -3049,7 +2894,6 @@ body.custom-theme-active .tl-modal {
   --s6-hairline: color-mix(in srgb, var(--th-accent, #6366f1) 13%, transparent);
 }
 
-/* ── panel shell + header ── */
 #themeEditorModal .te-panel {
   /* Radius intentionally absent: the base .te-panel rule owns the family
      shell radius, so there is exactly one place to change it. */
@@ -3072,8 +2916,7 @@ body.custom-theme-active .tl-modal {
   background: var(--s6-secondary-bg);
   border-color: var(--s6-secondary-border);
   color: var(--s6-secondary);
-  transition:
-    background var(--s6-ease),
+  transition: background var(--s6-ease),
     border-color var(--s6-ease),
     color var(--s6-ease),
     transform var(--s6-ease);
@@ -3084,11 +2927,9 @@ body.custom-theme-active .tl-modal {
   color: #ffffff;
 }
 
-/* ── tab sidebar (chrome; the panes keep their own controls) ── */
 #themeEditorModal .te-tab-btn {
   color: var(--s6-secondary);
-  transition:
-    background var(--s6-ease),
+  transition: background var(--s6-ease),
     border-color var(--s6-ease),
     color var(--s6-ease),
     transform var(--s6-ease);
@@ -3107,7 +2948,6 @@ body.custom-theme-active .tl-modal {
   transform: scale(0.98);
 }
 
-/* ── preview frame edges ── */
 #themeEditorModal .te-preview-area {
   border-radius: var(--uo-radius-md, 12px);
   border-color: var(--s6-hairline);
@@ -3117,19 +2957,17 @@ body.custom-theme-active .tl-modal {
   color: var(--s6-label);
 }
 
-/* ── footer + button vocabulary ── */
 #themeEditorModal .te-footer {
   border-top-color: var(--s6-hairline);
 }
 #themeEditorModal .te-btn {
   border-radius: var(--uo-radius-sm, 9px);
-  transition:
-    background var(--s6-ease),
+  transition: background var(--s6-ease),
     border-color var(--s6-ease),
     color var(--s6-ease),
-    filter 0.18s ease,
-    box-shadow 0.2s ease,
-    transform 180ms var(--uo-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+    filter var(--mo-fast) var(--mo-ease),
+    box-shadow var(--mo-fast) var(--mo-ease),
+    transform var(--mo-fast) var(--mo-enter);
 }
 #themeEditorModal .te-btn-primary {
   background: linear-gradient(135deg, var(--s6-accent), color-mix(in srgb, var(--s6-accent) 78%, #000));
@@ -3163,7 +3001,6 @@ body.custom-theme-active #themeEditorModal .te-btn-primary {
   color: #ffffff;
 }
 
-/* ── footer ⋯ menu ── */
 #themeEditorModal .te-footer-menu {
   border-color: var(--s6-hairline);
   border-radius: var(--uo-radius-md, 12px);
@@ -3174,7 +3011,6 @@ body.custom-theme-active #themeEditorModal .te-btn-primary {
   color: #ffffff;
 }
 
-/* ── scene-library dialog inherits the shell tokens (spec §4.6) ── */
 #themeEditorModal .te-scene-lib-panel {
   /* Radius lives in the base rule (see the te-panel note above). */
   /* The add-task reference treatment (user, 2026-10-13). */
@@ -3197,7 +3033,6 @@ body.custom-theme-active #themeEditorModal .te-btn-primary {
   color: #ffffff;
 }
 
-/* ── theme-library dialog (sibling modal) inherits the same register ── */
 .tl-panel {
   /* Radius lives in the base .tl-panel rule above. */
   /* The add-task reference treatment (user, 2026-10-13). */
@@ -3219,8 +3054,7 @@ body.custom-theme-active #themeEditorModal .te-btn-primary {
   color: var(--s6-secondary);
   /* `transform` must stay in the list or the family hover spin snaps
      instantly instead of easing like every other close control. */
-  transition:
-    background var(--s6-ease),
+  transition: background var(--s6-ease),
     color var(--s6-ease),
     transform var(--s6-ease);
 }
@@ -3257,26 +3091,6 @@ body.custom-theme-active #themeEditorModal .te-btn-primary {
 }
 /*._UO-S6-END_*/
 
-/* ═══════════════════════════════════════════════════════════════════════
-   Builder + library dialogs follow the active theme (2026-10-21)
-
-   These two dialogs were the last surfaces pinned to the site navy:
-   `.te-panel` / `.te-scene-lib-panel` / `.tl-panel` hardcode
-   `rgba(10,18,34,.98)` or `#0b111f`, and everything inside them is white at a
-   fixed alpha, plus indigo for tabs, sliders and selected cards. Applied over
-   a warm or olive theme the dialog read as a navy slab dropped into a brown
-   page (user: "theme library and theme builder modal colors are hardcoded").
-
-   The panels now take the same `--th-surface` every other themed panel uses,
-   and re-derive a three-level text register plus hairlines and washes from
-   `--th-surface-text`, so the hierarchy (title → label → meta) survives on a
-   light surface as well as a dark one. Accents (active tab, selected card,
-   slider thumb, focus rings) read `--th-accent`.
-
-   Deliberately NOT remapped: `.te-preview-*` and `.te-color-preview-card` are
-   simulated timers rendered on their own backdrop, and `.te-btn-primary` keeps
-   white text on the accent so the CTA stays legible at every accent value.
-   ═══════════════════════════════════════════════════════════════════════ */
 
 body.custom-theme-active .te-panel,
 body.custom-theme-active .te-scene-lib-panel,
@@ -3292,10 +3106,6 @@ body.custom-theme-active .tl-panel {
   scrollbar-color: var(--dlg-line) transparent;
 }
 
-/* The shell background itself is set in timer.css next to the other themed
-   dialogs (it needs the page-level accent rules that live there). Inside it,
-   the library's live-preview well and its rail hairline were still literal
-   white alphas, which disappear on a light surface. */
 body.custom-theme-active .tl-panel .tl-scene-panel {
   border-left-color: var(--dlg-line);
 }
@@ -3305,7 +3115,6 @@ body.custom-theme-active .tl-panel .tl-preview-stage {
   border-color: var(--dlg-line);
 }
 
-/* ── text register ── */
 body.custom-theme-active .te-panel .te-title,
 body.custom-theme-active .te-scene-lib-panel .te-scene-lib-title,
 body.custom-theme-active .tl-panel .tl-title,
@@ -3369,7 +3178,6 @@ body.custom-theme-active .te-panel .te-color-picker--compact .te-color-picker-ar
   color: var(--dlg-fg-4);
 }
 
-/* ── surfaces inside the dialog ── */
 body.custom-theme-active .te-panel .te-tab-btn:hover {
   background: color-mix(in srgb, var(--dlg-accent) 12%, transparent);
 }
@@ -3478,8 +3286,6 @@ body.custom-theme-active .tl-panel .tl-search:focus {
   border-color: var(--dlg-fg-4);
 }
 
-/* Sliders: the indigo thumb gradient was the loudest leftover indigo in the
-   builder — on a warm theme the track and thumb now belong to the palette. */
 body.custom-theme-active .te-panel .te-range,
 body.custom-theme-active .te-panel .te-range::-moz-range-track {
   background: var(--dlg-line);
@@ -3504,9 +3310,6 @@ body.custom-theme-active .te-panel .te-toggle-track {
   border-color: var(--dlg-line);
 }
 
-/* Floating menus that belong to the dialog wall (footer ⋯ menu, row menu,
-   tooltip) ride the same tokens. They are children of the panel, so the
-   `--dlg-*` values resolve. */
 body.custom-theme-active .te-panel .te-footer-menu,
 body.custom-theme-active .te-panel .te-theme-row-menu,
 body.custom-theme-active .te-panel .te-tooltip,
@@ -3516,10 +3319,6 @@ body.custom-theme-active .te-scene-lib-panel .te-tooltip {
   color: var(--dlg-fg-2);
 }
 
-/* Coarse pointers (phones and tablets): compact icon controls were 19–34px,
-   below a comfortable tap target. Isolated controls sell hit area through a
-   centred pseudo-element; stacked task buttons grow instead, so two 44px
-   targets never overlap. */
 @media (pointer: coarse) {
   #qsCloseBtn,
   #taskPopupClose,

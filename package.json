@@ -1,27 +1,17 @@
 {
-  "name": "omaiirr.github.io",
+  "name": "pomora",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Pomora — a Pomodoro timer with tasks, subjects and a study history that stays in your browser.",
+  "private": true,
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/omaiirr/omaiirr.github.io.git"
+    "test": "node tests/run.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/omaiirr/omaiirr.github.io/issues"
-  },
-  "homepage": "https://github.com/omaiirr/omaiirr.github.io#readme",
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "eslint": "^10.4.0",
     "prettier": "^3.8.3",
-    "vite": "^8.0.14"
+    "puppeteer": "25.12.0"
   }
 }

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pomora — a free Pomodoro timer for students</title>
+  <meta name="description" content="{{ page.description | escape }}">
+  <meta name="theme-color" content="#0a0a0c">
+  <link rel="canonical" href="https://omairr.is-a.dev/pomora/about/">
+  <meta property="og:title" content="Pomora — make room for deep focus">
+  <meta property="og:description" content="{{ page.description | escape }}">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://omairr.is-a.dev/pomora/about/">
+  <meta name="twitter:card" content="summary">
+  <link rel="stylesheet" href="{{ '/assets/css/pomora-landing.css' | relative_url }}">
+</head>
+<body class="pomora-about">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-nav">
+    <nav aria-label="Primary">
+      <a class="wordmark" href="{{ '/about/' | relative_url }}" aria-current="page"><span class="brand-symbol" aria-hidden="true"></span>Pomora</a>
+      <div class="nav-sections"><a href="#features">The essentials</a><a href="#faq">Questions</a></div>
+      <a class="button button-small" href="{{ '/' | relative_url }}">Open Pomora <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  {{ content }}
+  <footer class="site-footer">
+    <a class="wordmark" href="{{ '/about/' | relative_url }}"><span class="brand-symbol" aria-hidden="true"></span>Pomora</a>
+    <small>© 2026 omairr</small>
+    <a class="footer-link" href="https://github.com/omaiirr/omaiirr.github.io">View on GitHub <span aria-hidden="true">↗</span></a>
+  </footer>
+</body>
+</html>
